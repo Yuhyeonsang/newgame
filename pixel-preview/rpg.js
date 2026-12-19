@@ -222,7 +222,7 @@ function drawLoot(){
  for(const d of s.rpgDrops){g.lineWidth=2;circle(d.x,d.y,13,d.book?'#8b55d067':Hunt.rarity[d.gear.rank].color+'40',d.book?'#e7a7ff':Hunt.rarity[d.gear.rank].color);g.fillStyle=d.book?'#f3b6ff':Hunt.rarity[d.gear.rank].color;g.fillRect(d.x-6,d.y-7,12,12);g.fillStyle='#253149';g.fillRect(d.x+1,d.y-5,2,8);}
 }
 for(let i=0;i<6;i++)$('slot'+(i+1)).addEventListener('click',()=>fire(i));
-return {reload,equippedAt,attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx};
+return {reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx};
 })();
 
 globalThis.rpgReady=true;

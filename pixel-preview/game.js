@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), cv=$('arena'),g=cv.getContext('2d'),pi=Math.PI,T=2*pi;
-const BUILD="rift-login13";
+const BUILD="rift-hub14";
 async function checkPreviewBuild(){
  if(typeof location==='undefined')return;
  const page=new URL(location.href);
@@ -105,8 +105,11 @@ try {
 reloadGear();
 function saveGear(){try{RiftStore.setItem(bagKey,JSON.stringify(bag))}catch{}}
 function equipped(){return s?.equipped||null;}
+function wornWeapon(k){
+ return bag.list.find(i=>i.uid===bag.eq[k]&&(i.req||1)<=Hunt.stat.lv)||null;
+}
 function refreshGear(){
- const p=s.p, next=bag.list.find(i=>i.uid===bag.eq[s.k]&&(i.req||1)<=Hunt.stat.lv)||null;
+ const p=s.p, next=wornWeapon(s.k);
  const oldMax=p.max;s.equipped=next;p.max=s.d.hp+s.lifeBonus+(next?.life||0)+(globalThis.rpgReady?RPG.attrib().hp:0);
  p.hp=bound(p.hp+Math.max(0,p.max-oldMax),0,p.max);s.equipped=next;s.gear=next?.id||null;s.gearName=next?model[next.id].name+' · '+model[next.id].skill:null;
 }
@@ -179,9 +182,36 @@ const screens=['entry','jobs','modes','soloMenu'];
 function showLobby(page){
  for(const id of screens)$(id).hidden=id!==page;
  $('lobbyNav').hidden=page==='entry';
- $('modeTitle').textContent=kit[selected].name+' · 플레이 선택';
+ $('back').textContent=page==='modes'?'뒤로 · 직업 변경':'뒤로';
+ if(page==='modes')renderHub();
  $('back').onclick=()=>page==='jobs'?accounts.logout():showLobby(screens[screens.indexOf(page)-1]);
  focusEl(page==='jobs'?document.querySelectorAll('[data-kit]')[0]||$('back'):$(page==='entry'?'guest':page==='modes'?'solo':'start'));
+}
+function renderHub(){
+ const k=selected,weapon=wornWeapon(k);
+ $('modeTitle').textContent=kit[k].name+'  Lv.'+Hunt.stat.lv;
+ $('hubPlayer').textContent=accounts.current===true?'게스트':'Google';
+ $('hubGold').textContent=bag.coins.toLocaleString('ko-KR')+' 골드';
+ const worn=slot=>{const item=RPG.equippedAt(slot);return item?RPG.gearTitle(item):'미장착'};
+ const name=weapon?model[weapon.id].name:'기본 '+({great:'대검',shield:'검방',bow:'소총'})[k];
+ $('loadout').textContent='무기 '+name+' · 갑옷 '+worn('body')+' · 투구 '+worn('head');
+ const info=$('hubInfo');
+ info.hidden=true;
+ $('equipment').setAttribute('aria-expanded','false');
+ for(const [id,msg] of Object.entries({
+  equipment:'보유 무기 '+bag.list.length+'개 · 방어구와 장신구 '+RPG.gearCount+'개. 사냥터 아래 푸른 안전지대에서 가방을 열어 장착하세요. 강화 예정.',
+  friends:'친구 추가는 준비 중입니다.',party:'파티 협동 사냥은 준비 중입니다.',pvp:'PvP 대전은 준비 중입니다.'
+ })){
+  $(id).onclick=()=>{
+   info.hidden=!info.hidden&&info.textContent===msg;
+   info.textContent=msg;
+   $('equipment').setAttribute('aria-expanded',String(id==='equipment'&&!info.hidden));
+  };
+ }
+ const fallback=$('hubFallback');
+ fallback.src=[...document.querySelectorAll('[data-kit]')].find(n=>n.dataset.kit===k).querySelector('img').src;
+ fallback.hidden=false;
+ Depth.portrait($('portrait'),k,weapon?.id,()=>{fallback.hidden=true});
 }
 function bindLobby(){
  accounts.bind(switchPlayer);

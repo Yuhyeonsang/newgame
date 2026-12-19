@@ -22,6 +22,25 @@
 #entry,#modes{display:grid;gap:10px}
 #home button:disabled{cursor:default;color:#bbb9c8;background:#202331;border-color:#494958}
 #lobbyNav{display:flex;justify-content:space-between;margin-top:16px}
+
+#home{grid-template-columns:minmax(0,1fr);align-items:safe center;padding-block:30px}
+#home h1{font-size:30px}
+#home .panel:has(#modes:not([hidden])){padding:16px;max-width:510px}
+#home:has(#modes:not([hidden])) :is(h1,.eyebrow){display:none}
+#modes{grid-template-columns:minmax(0,1fr);gap:9px;word-break:keep-all}
+.hubLine,.hubTools{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#modeTitle{font-size:18px;margin:0}
+#hubGold{color:#ffd680;font-weight:bold}
+#hubPlayer{color:#8ae4db;font-size:13px}
+.hubScene{position:relative;border:2px solid #556383;border-radius:10px;overflow:hidden;background:linear-gradient(#182045,#558298)}
+#portrait{height:auto;image-rendering:pixelated;touch-action:pan-y}
+#hubFallback{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:55%;image-rendering:pixelated}
+#loadout,#hubInfo{font-size:14px;line-height:1.6;color:#dce6ff}
+#hubInfo{color:#ffd999}
+.hubTools button{flex:1;padding:6px;color:#bcebe7;border-color:#526882}
+.hubTools button[aria-expanded=true]{background:#344d60}
+#modes #solo{width:100%;min-height:54px;font-size:19px;margin:0}
+#lobbyNav{margin-top:10px}
 </style></head><body><main id="game">
 <canvas id="arena" tabindex="0" aria-label="밤의 균열 전투 화면"></canvas>
 <header id="hud" hidden><div class="plate bars"><b id="job"></b><small id="gearLabel"></small><b id="hpText"></b><progress id="hp" max="100" value="100" aria-label="체력"></progress><progress id="xp" class="xp" max="10" value="0" aria-label="경험치"></progress></div><div class="plate" id="time">5:00</div><button id="pause" type="button">일시정지</button></header>
@@ -33,13 +52,17 @@
 <button id="google" disabled>Google 로그인 · 준비 중</button>
 <small>친구 플레이 준비 중</small></div>
 <div id="jobs" hidden><h2>직업 선택</h2><p>밀려오는 적을 피하고, 바닥에 떨어진 장비를 줍고, 안전지대에서 장착하거나 팔면서 마지막 파수꾼을 쓰러뜨리세요.</p>
-<div class="choices" aria-label="무기 선택"><button class="choice" data-kit="great" aria-pressed="true"><img src="art/knight_m_idle_anim_f0.png?v=rift-login13" alt=""><strong>대검</strong><span>파고들며 베고, 한 번 더 눌러 광역 마무리</span></button><button class="choice" data-kit="shield" aria-pressed="false"><img src="art/knight_f_idle_anim_f0.png?v=rift-login13" alt=""><strong>검방</strong><span>정면을 막는 순간 회복</span></button><button class="choice" data-kit="bow" aria-pressed="false"><img src="art/elf_m_idle_anim_f0.png?v=rift-login13" alt=""><strong>총술사</strong><span>시원한 연사와 강한 관통탄</span></button></div>
+<div class="choices" aria-label="무기 선택"><button class="choice" data-kit="great" aria-pressed="true"><img src="art/knight_m_idle_anim_f0.png?v=rift-hub14" alt=""><strong>대검</strong><span>파고들며 베고, 한 번 더 눌러 광역 마무리</span></button><button class="choice" data-kit="shield" aria-pressed="false"><img src="art/knight_f_idle_anim_f0.png?v=rift-hub14" alt=""><strong>검방</strong><span>정면을 막는 순간 회복</span></button><button class="choice" data-kit="bow" aria-pressed="false"><img src="art/elf_m_idle_anim_f0.png?v=rift-hub14" alt=""><strong>총술사</strong><span>시원한 연사와 강한 관통탄</span></button></div>
 </div>
-<div id="modes" hidden><h2 id="modeTitle"></h2>
-<button class="primary" id="solo">혼자 사냥</button>
-<button disabled>친구 협동 · 준비 중</button>
-<button disabled>친구 PvP · 준비 중</button></div>
+<div id="modes" hidden>
+<div class="hubLine"><h2 id="modeTitle"></h2><span id="hubPlayer"></span></div>
+<div class="hubLine"><small>달빛 폐성당 · 쉼터</small><span id="hubGold"></span></div>
+<div class="hubScene"><canvas id="portrait" width="160" height="80" aria-hidden="true"></canvas><img id="hubFallback" alt=""></div>
+<div id="loadout"></div>
+<div class="hubTools"><button id="equipment" aria-controls="hubInfo">장비</button><button id="friends">친구</button><button id="party">파티</button><button id="pvp">PvP</button></div>
+<div id="hubInfo" role="status" hidden></div>
+<button class="primary" id="solo">혼자 사냥</button></div>
 <div id="soloMenu" hidden><div class="huntPick"><div><b>사냥터</b><button type="button" data-map="chapel" aria-pressed="true">폐성당</button> <button type="button" data-map="mine" aria-pressed="false">폐광</button></div><div><b>난이도</b><button type="button" data-diff="normal" aria-pressed="true">보통</button> <button type="button" data-diff="hard" aria-pressed="false">어려움</button></div><small id="huntSummary"></small><small id="character"></small></div><div class="huntStart"><button class="primary" id="start" type="button">사냥터 입장</button><button id="drill" type="button">60초 연습</button></div>
 <p class="note">PC: WASD / 방향키 / 바닥 클릭, Space · 휴대폰: 화면을 드래그해 이동, 하단 스킬 버튼으로 기술 · 가방에서 장착</p></div><nav id="lobbyNav" hidden><button id="back">뒤로</button><button id="logout">로그아웃</button></nav></section></div>
 <div id="dialog" class="overlay" hidden><section class="panel" aria-labelledby="dlgTitle"><span class="eyebrow" id="dlgLabel"></span><h2 id="dlgTitle"></h2><p id="dlgText"></p><nav id="rpgTabs" aria-label="안전지대 메뉴" hidden></nav><div id="dlgButtons" class="loot"></div></section></div>
-<span id="cloudStatus" role="status" style="position:absolute;z-index:3;top:0;left:4px;max-width:65%;background:#141b26;color:#ffe4b4;font-size:12px;pointer-events:none"></span><span id="build">rift-login13</span><div id="runtimeError" class="overlay" hidden><section class="panel"><h2>전투가 중단됐어요</h2><p>저장된 장비는 그대로예요. 오류가 다시 나타나면 아래 문구로 멈춘 위치를 찾을 수 있어요.</p><small></small><button id="retry" type="button">게임 다시 열기</button></section></div></main><script src="depth.js?v=rift-login13" defer></script><script src="account.js?v=rift-login13" defer></script><script src="hunt.js?v=rift-login13" defer></script><script src="game.js?v=rift-login13" defer></script><script src="rpg.js?v=rift-login13" defer></script></body></html>
+<span id="cloudStatus" role="status" style="position:absolute;z-index:3;top:0;left:4px;max-width:65%;background:#141b26;color:#ffe4b4;font-size:12px;pointer-events:none"></span><span id="build">rift-hub14</span><div id="runtimeError" class="overlay" hidden><section class="panel"><h2>전투가 중단됐어요</h2><p>저장된 장비는 그대로예요. 오류가 다시 나타나면 아래 문구로 멈춘 위치를 찾을 수 있어요.</p><small></small><button id="retry" type="button">게임 다시 열기</button></section></div></main><script src="depth.js?v=rift-hub14" defer></script><script src="account.js?v=rift-hub14" defer></script><script src="hunt.js?v=rift-hub14" defer></script><script src="game.js?v=rift-hub14" defer></script><script src="rpg.js?v=rift-hub14" defer></script></body></html>

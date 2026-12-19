@@ -1,6 +1,38 @@
 'use strict';
 const $=id=>document.getElementById(id), cv=$('arena'),g=cv.getContext('2d'),pi=Math.PI,T=2*pi;
-const BUILD="rift-gear09";
+const BUILD="rift-refresh10";
+async function checkPreviewBuild(){
+ if(typeof location==='undefined')return;
+ const page=new URL(location.href);
+ // Consume the one-hop marker even if the CDN returned stale HTML.
+ if(page.searchParams.has('_rift')){
+  page.searchParams.delete('_rift');
+  history.replaceState(history.state,'',page.href);
+  return;
+ }
+ const controller=new AbortController(),signal=controller.signal;
+ const cancel=()=>controller.abort();
+ const timer=setTimeout(cancel,3000);
+ try{
+  for(const event of ['pointerdown','keydown','click','pagehide'])
+   addEventListener(event,cancel,{capture:true,signal});
+  const manifest=new URL('build.json',page);
+  manifest.searchParams.set('_',Date.now());
+  const response=await fetch(manifest,{cache:'no-store',mode:'same-origin',redirect:'error',signal});
+  if(!response.ok)return;
+  const {build}=await response.json();
+  const version=id=>typeof id==='string' && /^rift-[a-z]{1,16}([0-9]{2,4})$/.exec(id);
+  const latest=version(build),current=version(BUILD);
+  if(signal.aborted || !latest || !current || Number(latest[1])<=Number(current[1]))return;
+  page.searchParams.set('v',build);
+  page.searchParams.set('_rift',Date.now());
+  location.replace(page.href);
+ }finally{
+  clearTimeout(timer);
+  cancel();
+ }
+}
+checkPreviewBuild().catch(()=>{}); // Offline or invalid manifest: keep the current page.
 const audio=(()=>{
  let ctx,noise,muted=false,lastShot=-99;
  try{muted=localStorage.getItem('newgame.rift.audio')==='mute';}catch{}

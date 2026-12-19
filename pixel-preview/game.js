@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), cv=$('arena'),g=cv.getContext('2d'),pi=Math.PI,T=2*pi;
-const BUILD="rift-feel16";
+const BUILD="rift-depth17";
 async function checkPreviewBuild(){
  if(typeof location==='undefined')return;
  const page=new URL(location.href);
@@ -166,12 +166,12 @@ function fit(){const r=cv.getBoundingClientRect();size={w:r.width,h:r.height,d:M
 addEventListener('resize',fit);fit();
 function seed(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)}
 function init(k,dur){
- const d=kit[k];return {k,d,dur,hunt:Hunt.entry(dur),t:0,p:{x:670,y:510,vx:0,vy:0,walk:0,pose:0,hp:d.hp,max:d.hp,a:0,cd:0,auto:0,iframe:0,dash:0,guard:0,combo:0,px:670,py:510,run:0,lean:0,ha:0,settle:0,foot:0,stepN:0,kickT:0,kickS:0,kickA:0,wasMoving:false}, hits:[],fx:[],float:[],en:[],shots:[],dust:[],aimRng:seed(dur===60?4177:7311),forestOn:false,xp:0,lv:1,target:11,kills:0,guardHits:0,combos:0,gear:null,equipped:null,lifeBonus:0,drops:[],elite:false,boss:false,next:0.55,dam:1,rate:1,lootCount:0,items:null,toast:'',toastAt:0,rng:seed(dur===60?834:938), flash:0,skillCD:{},rpgDrops:[],sparks:[],wiggle:0,camX:670,camY:510};
+ const d=kit[k];return {k,d,dur,hunt:Hunt.entry(dur),t:0,p:{x:670,y:510,vx:0,vy:0,walk:0,pose:0,hp:d.hp,max:d.hp,a:0,cd:0,auto:0,iframe:0,dash:0,guard:0,combo:0,px:670,py:510,run:0,lean:0,ha:0,settle:0,foot:0,stepN:0,kickT:0,kickS:0,kickA:0,wasMoving:false}, hits:[],fx:[],float:[],en:[],shots:[],dust:[],aimRng:seed(dur===60?4177:7311),forestOn:false,xp:0,lv:1,target:11,kills:0,guardHits:0,combos:0,gear:null,equipped:null,lifeBonus:0,drops:[],elite:false,boss:false,next:0.55,dam:1,rate:1,lootCount:0,items:null,toast:'',toastAt:0,rng:seed(dur===60?834:938), flash:0,skillCD:{},rpgDrops:[],sparks:[],wiggle:0,camX:670,camY:510,flames:[],bolts:[],leech:null,leeched:0,healFx:0,rest:0};
 }
 function choose(k){if(!kit[k])return;selected=k;document.querySelectorAll('[data-kit]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.kit===k)))}
 document.querySelectorAll('[data-kit]').forEach(n=>n.onclick=()=>{choose(n.dataset.kit);showLobby('modes')});
 function playing(){stepDebt=0;mode='run';$('dialog').hidden=true;$('inv').hidden=true;last=performance.now();keys.clear();stick=null;point=null;cv.focus({preventScroll:true});}
-function start(dur){audio.unlock();s=init(selected,dur);refreshGear();uiTime=0;$('home').hidden=true;$('skillbar').hidden=false;$('hud').hidden=$('controls').hidden=$('keys').hidden=false;playing();notice(dur===60?'연습: 정예는 18초에 등장':Hunt.inspect(s.hunt)+' · 먼저 무리를 처치하세요');sync();}
+function start(dur){audio.unlock();s=init(selected,dur);Object.assign(map,Hunt.bounds(s.hunt));refreshGear();RPG.unlockLevel();uiTime=0;$('home').hidden=true;$('skillbar').hidden=false;$('hud').hidden=$('controls').hidden=$('keys').hidden=false;playing();notice(dur===60?'연습: 정예는 18초에 등장':Hunt.inspect(s.hunt)+' · 먼저 무리를 처치하세요');sync();}
 $('start').onclick=()=>start(300);$('drill').onclick=()=>start(60);
 const accounts=RiftStore;
 function switchPlayer(page){
@@ -243,7 +243,7 @@ function bindLobby(){
  fsState();
  showLobby('entry');
 }
-function home(){mode='home';s=null;Hunt.menu();stick=null;point=null;keys.clear();$('home').hidden=false;$('skillbar').hidden=true;$('dialog').hidden=$('inv').hidden=$('hud').hidden=$('controls').hidden=$('keys').hidden=$('bossbar').hidden=true;$('toast').textContent='';$('campHint').hidden=true;showLobby('jobs');}
+function home(){mode='home';s=null;Object.assign(map,Hunt.bounds(null));Hunt.menu();stick=null;point=null;keys.clear();$('home').hidden=false;$('skillbar').hidden=true;$('dialog').hidden=$('inv').hidden=$('hud').hidden=$('controls').hidden=$('keys').hidden=$('bossbar').hidden=true;$('toast').textContent='';$('campHint').hidden=true;showLobby('jobs');}
 function prompt(label,title,body,choices){
  $('dlgLabel').textContent=label;$('dlgTitle').textContent=title;$('dlgText').textContent=body;
  const nodes=choices.map(([title,note,fn])=>{const b=document.createElement('button'),strong=document.createElement('strong');strong.textContent=title;b.append(strong);if(note){const sub=document.createElement('small');sub.textContent=note;b.append(sub);}b.onclick=fn;return b;});
@@ -269,7 +269,34 @@ for(const e of ['pointercancel','lostpointercapture'])cv.addEventListener(e,ev=>
 function notice(msg){s.toast=msg;s.toastAt=s.t+2.4;}
 function wave(x,y,a,r,arc,color,spin=false){if(s.fx.length>=24)s.fx.shift();s.fx.push({spin,x,y,a,r,arc,color,ttl:.27,dur:.27});}
 function number(x,y,text,color){if(s.float.length<75)s.float.push({x,y,text,color,t:.55});}
-function hit(e,base,slow=0){if(e.hp<=0)return;const amt=Math.round((base+(s.equipped?.power||0)+RPG.attrib().power)*s.dam);e.hp-=amt;e.hit=.12;e.slow=Math.max(e.slow,slow);impact(e,base>=33,amt);number(e.x,e.y-13,amt,'#ffe1ab');}
+// Only HP the enemy actually had counts as damage dealt (no overkill), and only that feeds life steal.
+function deal(e,amt){const dealt=Math.max(0,Math.min(amt,e.hp));e.hp-=amt;return dealt;}
+function hit(e,base,slow=0){if(e.hp<=0)return;const amt=Math.round((base+(s.equipped?.power||0)+RPG.attrib().power)*s.dam);const dealt=deal(e,amt);e.hit=.12;e.slow=Math.max(e.slow,slow);impact(e,base>=33,amt);number(e.x,e.y-13,amt,'#ffe1ab');lifeSteal(dealt);}
+// Life steal: worn total capped at 8%, heals max-HP-clamped whole points from damage actually dealt. A small token bucket
+// (refills 2% max HP/s, holds 6%) keeps multi-hit spins, piercing volleys or running+firing from sustaining indefinitely.
+const LEECH={cap:8,rate:.02,bank:.06};
+function lifeSteal(dealt){
+ const p=s.p,pct=Math.min(LEECH.cap,RPG.attrib().steal||0);
+ if(pct<=0||!(dealt>0)||p.hp<=0||p.hp>=p.max||inCamp())return 0;
+ const L=s.leech||(s.leech={acc:0,bank:p.max*LEECH.bank,at:s.t});
+ L.bank=Math.min(p.max*LEECH.bank,L.bank+Math.max(0,s.t-L.at)*p.max*LEECH.rate);L.at=s.t;
+ L.acc+=dealt*pct/100;
+ const whole=Math.max(0,Math.min(Math.floor(L.acc),Math.floor(L.bank),p.max-p.hp));
+ L.acc=Math.min(1,L.acc-whole); // carry at most one fractional point; a hit can never bank extra healing
+ if(whole<=0)return 0;
+ L.bank-=whole;p.hp+=whole;s.leeched+=whole;s.healFx=.4;
+ number(p.x,p.y-40,'+'+whole+' 흡수','#8dffb0');
+ return whole;
+}
+// Elemental damage scales gently with gear power (35%) and level, never from weapon-class multipliers.
+function elemental(e,base,color='#ffb15f',leech=true){
+ if(!e||e.hp<=0)return 0;
+ const power=(s.equipped?.power||0)+RPG.attrib().power,amt=Math.max(1,Math.round((base+power*.35)*s.dam));
+ const dealt=deal(e,amt);e.hit=.14;number(e.x,e.y-13,amt,color);
+ if(s.sparks.length<70)for(let i=0;i<3;i++)s.sparks.push({x:e.x,y:e.y-5,vx:(i-1)*52,vy:-34-i*9,t:.2,c:color});
+ if(leech)lifeSteal(dealt);
+ return dealt;
+}
 function impact(e,strong,amt){if(s.k!=='bow')audio.thud(strong);const a=angle(s.p,e), n=strong?7:3; if(strong){s.wiggle=Math.max(s.wiggle,.10);}for(let i=0;i<n&&s.sparks.length<74;i++){const side=(i/(n-1)-.5)*1.95, speed=(strong?100:46)+30*(i%3);s.sparks.push({x:e.x,y:e.y-5,vx:Math.cos(a+side)*speed,vy:Math.sin(a+side)*speed,t:.18+i*.012,c:({great:'#ffb07c',shield:'#70ffdf',bow:'#fff597'})[s.k]});}}
 // Visual-only follow-through: a short lunge toward the swing (or recoil away from a shot). Never moves the hitbox.
 function kick(a,amount){const p=s.p;p.kickA=a;p.kickS=amount;p.kickT=.14;}
@@ -278,6 +305,66 @@ function puff(x,y,n,a,spread=1.1){
  for(let i=0;i<n&&s.dust.length<22;i++){const d=a+(i/Math.max(1,n-1)-.5)*spread*(n>1?1:0),sp=14+8*i;s.dust.push({x,y,vx:Math.cos(d)*sp,vy:Math.sin(d)*sp*.6,r:3+i%2,t:.26,dur:.26});}
 }
 function cut(r,arc,damage,spin=false){const p=s.p;p.pose=.20;kick(p.a,spin||damage>=40?1.5:1);wave(p.x,p.y,p.a,r,arc,s.d.color,spin);for(const e of s.en)if(gap(p,e)<=r+e.r&&inArc(angle(p,e),p.a,arc))hit(e,damage);}
+// Resting at the safe camp: slow, only while no living enemy is near the circle. Combat time stays stopped there.
+function campRest(dt){
+ const p=s.p;if(p.hp>=p.max||p.hp<=0||s.en.some(e=>e.hp>0&&gap(e,camp)<camp.r+90))return;
+ s.rest+=p.max*.02*dt;const whole=Math.floor(s.rest);
+ if(whole>=1){s.rest-=whole;p.hp=Math.min(p.max,p.hp+whole);s.healFx=.4;}
+}
+// ---- elemental skills (called from rpg.js fire) ---------------------------------------------------------------
+// Flame strike: a point-blank, delayed ground blast with a lingering burn zone. Lightning: instant targeting, chain hops.
+// Fixed internal maxima: 3 zones, 8 blast targets, 6 burn targets per tick, 4 bolt targets, 3 bolts alive.
+const FLAME={reach:68,r:70,wind:.16,dmg:34,cap:8,life:2.5,every:.4,ticks:6,tick:6,tickCap:6,zoneR:62,zones:3};
+const BOLT={range:300,jump:150,hops:3,dmg:[30,22,16,12],gap:.075,cap:3};
+function flameStrike(){
+ const p=s.p;let x=p.x+Math.cos(p.a)*FLAME.reach,y=p.y+Math.sin(p.a)*FLAME.reach;
+ if(wallBetween(p.x,p.y,x,y)||Hunt.blocked(s.hunt,x,y,8)){x=p.x+Math.cos(p.a)*26;y=p.y+Math.sin(p.a)*26;}
+ x=bound(x,20,map.w-20);y=bound(y,20,map.h-20);
+ p.pose=.2;kick(p.a,1.4);
+ while(s.flames.length>=FLAME.zones)s.flames.shift();
+ s.flames.push({x,y,phase:'wind',at:s.t+FLAME.wind,end:0,next:0});
+}
+function chainBolt(){
+ const p=s.p;let first=null,near=BOLT.range;
+ for(const e of s.en){if(e.hp<=0)continue;const d=gap(p,e);if(d<near&&!wallBetween(p.x,p.y,e.x,e.y)){first=e;near=d;}}
+ if(!first)return false;
+ const chain=[first],seen=new Set(chain);
+ while(chain.length<=BOLT.hops){
+  const last=chain.at(-1);let next=null,best=BOLT.jump;
+  for(const e of s.en){if(e.hp<=0||seen.has(e))continue;const d=gap(last,e);if(d<best&&!wallBetween(last.x,last.y,e.x,e.y)){next=e;best=d;}}
+  if(!next)break;chain.push(next);seen.add(next);
+ }
+ if(p.guard<=0)p.a=angle(p,first);
+ p.pose=.2;kick(angle(p,first),1);
+ while(s.bolts.length>=BOLT.cap)s.bolts.shift();
+ s.bolts.push({ox:p.x,oy:p.y-26,seed:Math.floor(s.t*997)%97,ttl:.5,hops:chain.map((e,i)=>({e,x:e.x,y:e.y,at:s.t+i*BOLT.gap,done:false,dmg:BOLT.dmg[i]}))});
+ return true;
+}
+function stepElements(dt){
+ for(const z of s.flames){
+  if(z.phase==='wind'){
+   if(s.t<z.at)continue;
+   z.phase='burn';z.end=s.t+FLAME.life;z.next=s.t+FLAME.every;z.n=0;
+   const hits=s.en.filter(e=>e.hp>0&&gap(e,z)<=FLAME.r+e.r).sort((a,b)=>gap(a,z)-gap(b,z)).slice(0,FLAME.cap);
+   for(const e of hits)elemental(e,FLAME.dmg,'#ffb15f');
+   if(hits.length)s.wiggle=Math.max(s.wiggle,.08);
+   wave(z.x,z.y,0,FLAME.r,pi,'#ff9248');audio.thud(true);
+  }else if(z.n<FLAME.ticks&&s.t>=z.next){
+   z.next+=FLAME.every;z.n++;
+   const hits=s.en.filter(e=>e.hp>0&&gap(e,z)<=FLAME.zoneR+e.r).sort((a,b)=>gap(a,z)-gap(b,z)).slice(0,FLAME.tickCap);
+   for(const e of hits){elemental(e,FLAME.tick,'#ff8a4a',false);e.burnT=.3;}
+  }
+ }
+ s.flames=s.flames.filter(z=>z.phase==='wind'||s.t<z.end);
+ for(const b of s.bolts){
+  for(const h of b.hops){
+   if(h.done||s.t<h.at)continue;h.done=true;
+   if(h.e.hp>0){h.x=h.e.x;h.y=h.e.y;elemental(h.e,h.dmg,'#a8e6ff');audio.thud(false,true);}
+  }
+  b.ttl-=dt;
+ }
+ s.bolts=s.bolts.filter(b=>b.ttl>0);
+}
 // Intersect the segment's [0,1] interval with both axes of each hunt block.
 function wallBetween(x,y,X,Y){
  if(!s.hunt)return false;
@@ -415,7 +502,7 @@ function end(win){
  mode='ended';s.win=win;
  if(win)Hunt.clear(s.hunt);const label=(s.hunt?s.hunt.id+'-'+s.hunt.diff:String(s.dur))+'-'+s.k, old=Number(best[label]||0);
  if(s.kills>old){best[label]=s.kills;try{RiftStore.setItem('newgame.rift.alpha.best',JSON.stringify(best))}catch{}}
- prompt('전투 기록',win?'균열 봉인 성공':'쓰러졌습니다',Hunt.inspect(s.hunt)+' · 캐릭터 Lv.'+Hunt.stat.lv+' · '+(s.hunt?.reward?s.hunt.reward+' 드랍! · ':'')+s.d.name+' · 처치 '+s.kills+' · 레벨 '+s.lv+' · '+(s.gearName||'장비 미획득')+(s.k==='great'?' · 연계 '+s.combos+'회':s.k==='shield'?' · 방어 성공 '+s.guardHits+'회':'')+'. 최고 기록 '+Math.max(old,s.kills)+' 처치.',[
+ prompt('전투 기록',win?'균열 봉인 성공':'쓰러졌습니다',Hunt.inspect(s.hunt)+' · 캐릭터 Lv.'+Hunt.stat.lv+' · '+(s.hunt?.reward?s.hunt.reward+' 드랍! · ':'')+s.d.name+' · 처치 '+s.kills+' · 레벨 '+s.lv+' · '+(s.gearName||'장비 미획득')+(s.k==='great'?' · 연계 '+s.combos+'회':s.k==='shield'?' · 방어 성공 '+s.guardHits+'회':'')+(s.leeched>0?' · 흡혈 회복 '+s.leeched:'')+'. 최고 기록 '+Math.max(old,s.kills)+' 처치.',[
  ['같은 사냥터 다시',s.hunt?Hunt.inspect(s.hunt):'60초 연습',()=>start(s.dur)],['다른 무기 선택','',home]]);
 }
 function manualAxis(){
@@ -442,7 +529,7 @@ function feel(dt,travel){
 function tick(dt){
  if(mode!=='run')return;
  const p=s.p,wasSafe=inCamp();
- p.px=p.x;p.py=p.y;
+ p.px=p.x;p.py=p.y;s.healFx=Math.max(0,s.healFx-dt);
  let [mx,my]=manualAxis();
  const v=s.d.spd*(p.guard>0?.69:1)*(1+Math.min(.2,RPG.attrib().move/100));
  let analog=1, click=null;
@@ -470,7 +557,7 @@ function tick(dt){
  const travel=Math.hypot(p.x-oldX,(p.y-oldY)*Depth.squash);
  p.moving=travel>.04;p.walk+=travel*.085;p.pose=Math.max(0,p.pose-dt);feel(dt,travel);
  if(point){if(travel<.1){point.halt+=dt;if(point.halt>.23)point=null;}else point.halt=0;}
- if(inCamp()){if(!wasSafe){p.dash=0;p.chain=false;p.combo=0;p.guard=0;p.echo=0;p.evade=0;notice('안전지대 · 가방에서 장비 장착 및 판매');}return;}
+ if(inCamp()){if(!wasSafe){p.dash=0;p.chain=false;p.combo=0;p.guard=0;p.echo=0;p.evade=0;notice('안전지대 · 가방에서 장비 장착 및 판매');}campRest(dt);return;}
  s.t+=dt;s.flash=Math.max(0,s.flash-dt);RPG.updateCD(dt);for(const k of ['cd','auto','iframe','combo','guard','dash'])p[k]=Math.max(0,p[k]-dt);
  if(p.chain&&p.dash<=.025&&p.combo>0)skill();RPG.stepFx();
  if(p.echo>0){p.echo-=dt;if(p.echo<=0)cut(120,.86,26);}
@@ -488,7 +575,7 @@ function tick(dt){
   }
   else if(s.k!=='bow'&&gap(p,near)<(s.k==='great'?78:63)){const a=p.a;if(!(dx||dy)&&p.guard<=0)p.a=angle(p,near);cut(s.k==='great'?76:61,s.k==='great'?1.33:1.12,s.k==='great'?26:21);if(p.guard>0)p.a=a;p.auto=s.d.auto*s.rate/(1+Math.min(.7,RPG.attrib().speed/100));}
  }
- stepShots(dt);
+ stepShots(dt);stepElements(dt);
  for(let i=0;i<s.en.length;i++){
   const e=s.en[i];if(e.hp<=0)continue;
   e.hit=Math.max(0,e.hit-dt);e.atk=Math.max(0,e.atk-dt);e.slow=Math.max(0,e.slow-dt);
@@ -545,13 +632,66 @@ function draw(dt){
  }
  try{paint(dt)}finally{if(hx!==undefined){p.x=hx;p.y=hy;}}
 }
+// Composite the offscreen three.js hero into the 2D arena. The frame is rendered at on-screen size (zoom*dpr) with a
+// top-down-compatible orthographic camera whose ground squash equals Depth.squash, so feet land exactly on (p.x,p.y).
+function hero3d(p,dpr,ox,oy,zoom,yy){
+ const H=globalThis.Hero3D;
+ if(!H||typeof H.frame!=='function'||!H.ready(s.k))return false;
+ try{
+  const f=H.frame({k:s.k,a:s.k==='bow'&&p.pose>0?(p.shotAngle??p.a):(p.ha??p.a),p,zoom,dpr,calm:reducedFx.matches,time:performance.now()/1000,
+   head:!!RPG.equippedAt('head'),body:!!RPG.equippedAt('body'),gear:s.gear});
+  if(!f)return false;
+  Depth.footShadow(p,19,true);
+  const hurt=p.iframe>0&&Math.floor(performance.now()/62)%2===0;
+  g.save();
+  try{g.setTransform(dpr,0,0,dpr,0,0);if(hurt)g.globalAlpha=.65;g.drawImage(f.canvas,ox+p.x*zoom+f.dx,oy+p.y*yy+f.dy,f.w,f.h);}
+  finally{g.restore();}
+  return true;
+ }catch(e){try{H.fail?.(e)}catch{}return false;}
+}
+function drawElements(){
+ const calm=reducedFx.matches;
+ for(const z of s.flames){
+  if(z.phase==='wind'){
+   const f=bound(1-(z.at-s.t)/FLAME.wind,0,1);g.globalAlpha=.3+.4*f;g.lineWidth=2;circle(z.x,z.y,FLAME.r*(.45+.55*f),'#ff8a3d26','#ffb36a');g.globalAlpha=1;continue;
+  }
+  const left=bound((z.end-s.t)/FLAME.life,0,1),r=FLAME.zoneR;
+  const gr=g.createRadialGradient(z.x,z.y,2,z.x,z.y,r);gr.addColorStop(0,'rgba(255,160,50,'+(.14+.26*left).toFixed(2)+')');gr.addColorStop(1,'rgba(190,40,15,0)');
+  g.fillStyle=gr;g.beginPath();g.arc(z.x,z.y,r,0,T);g.fill();
+  g.globalAlpha=.35+.45*left;g.lineWidth=2;g.setLineDash([5,5]);circle(z.x,z.y,r,null,'#ff9d4d');g.setLineDash([]);
+  for(let i=0;i<8;i++){
+   const a=i*2.39+z.x*.01,d=(i*17%r)*.9,flick=calm?1:.5+.5*Math.sin(s.t*9+i*1.7);
+   g.globalAlpha=left*flick;g.fillStyle=i%2?'#ffd27a':'#ff7a3d';g.fillRect(z.x+Math.cos(a)*d-1.5,z.y+Math.sin(a)*d*.8-(calm?0:(s.t*14+i*5)%9)-1.5,3,3);
+  }
+  g.globalAlpha=1;
+ }
+ for(const b of s.bolts){
+  const a=bound(b.ttl/.5,0,1);let px=b.ox,py=b.oy,jag=0;
+  g.lineCap='round';g.lineJoin='round';
+  for(const h of b.hops){
+   if(s.t<h.at-.01)break;
+   const tx=h.e.hp>0?h.e.x:h.x,ty=(h.e.hp>0?h.e.y:h.y)-10;
+   for(const [w,c] of [[7,'#58c8ff55'],[2.2,'#f2fcff']]){
+    g.globalAlpha=Math.min(1,a*1.6);g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(px,py);
+    for(let i=1;i<=4;i++){
+     const u=i/4,nx=-(ty-py),ny=tx-px,len=Math.hypot(nx,ny)||1,off=i<4&&!calm?(((b.seed+jag*13+i*29)%9)-4)*2.4:0;
+     g.lineTo(px+(tx-px)*u+nx/len*off,py+(ty-py)*u+ny/len*off);
+    }
+    g.stroke();
+   }
+   g.globalAlpha=a;circle(tx,ty,9*a+3,'#c9efff88',null);
+   px=tx;py=ty;jag++;
+  }
+  g.globalAlpha=1;g.lineCap='butt';g.lineJoin='miter';
+ }
+}
 function paint(dt){
  const {w,h,d}=size;if(!w||!h)return;g.setTransform(d,0,0,d,0,0);g.fillStyle='#10131e';g.fillRect(0,0,w,h);
  const p=s?.p||{x:670,y:510};if(s){const smooth=1-Math.exp(-dt*14);s.camX+=(p.x-s.camX)*smooth;s.camY+=(p.y-s.camY)*smooth;s.wiggle=Math.max(0,s.wiggle-dt);}
  const tremor=!reducedFx.matches&&s?.wiggle>0?Math.sin(s.wiggle*180)*s.wiggle*21:0;const zoom=bound(Math.min(w/580,h/440),.60,1.46),ox=w/2-(s?.camX??p.x)*zoom+tremor,yy=zoom*Depth.squash,oy=h/2-(s?.camY??p.y)*yy;projection={ox,oy,zoom,yy};
  g.translate(ox,oy);g.scale(zoom,yy);g.imageSmoothingEnabled=false;
  const forest=s?.hunt?.id==='chapel'&&Depth.forestReady();if(s)s.forestOn=!!forest;
- g.drawImage(Depth.ground(forest?'forest':s?.hunt?.id),0,0,map.w,map.h);
+ g.drawImage(Depth.ground(forest?'forest':s?(s.hunt?.id||'drill'):'chapel'),0,0,map.w,map.h);
  if(s){
   if(!forest)Hunt.paint(s.hunt);
   Hunt.hazard(s.hunt);RPG.drawLoot();
@@ -587,6 +727,7 @@ function paint(dt){
     }
    }
    g.globalAlpha=a*.13;cone(f.x,f.y,f.a,f.r,f.arc,f.color);g.globalAlpha=a*.87;g.lineWidth=3;g.beginPath();g.arc(f.x,f.y,f.r*(.74+.26*(1-a)),f.a-f.arc,f.a+f.arc);g.strokeStyle=f.color;g.stroke();g.globalAlpha=1;}
+  drawElements();
   for(const a of s.sparks){g.globalAlpha=Math.min(1,a.t*6);g.strokeStyle=a.c;g.lineWidth=2.5;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(a.x-a.vx*.055,a.y-a.vy*.055);g.stroke();}g.globalAlpha=1;
   // Every bullet is drawn where it physically is: bright head plus a tail that only covers distance already flown.
   g.lineCap='round';
@@ -614,7 +755,9 @@ function paint(dt){
    g.strokeStyle=p.chain?'#fff':'#ffdf72';g.lineWidth=3;g.beginPath();
    g.arc(p.x,p.y+5,23,-pi/2,T*p.combo/.92-pi/2);g.stroke();
   }
-  if(forest)Depth.pixel(p,s.k==='bow'&&p.pose>0?(p.shotAngle??p.a):p.a,s.k);else Depth.hero(p,s.k);
+  if(s.healFx>0){const f=1-s.healFx/.4;g.globalAlpha=(1-f)*.8;g.lineWidth=2.5;circle(p.x,p.y,16+f*22,'#7dffa622','#8dffb0');g.globalAlpha=1;}
+  // Real 3D hero (hero3d.mjs) on every map; if WebGL or the models are unavailable the previous 2D hero is drawn.
+  if(!hero3d(p,d,ox,oy,zoom,yy)){if(forest)Depth.pixel(p,s.k==='bow'&&p.pose>0?(p.shotAngle??p.a):p.a,s.k);else Depth.hero(p,s.k);}
   for(const f of s.float){g.globalAlpha=bound(f.t*3,0,1);g.fillStyle=f.color;g.font='bold 14px system-ui';g.textAlign='center';g.fillText(f.text,f.x,f.y);}
   g.globalAlpha=1;
  }

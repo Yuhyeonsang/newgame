@@ -5,9 +5,11 @@
 const Inv=(()=>{
 const root=()=>document.getElementById('inv');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const ST=['power','hp','speed','cdr','armor','move'];
-const NAME={power:'공격력',hp:'최대 체력',speed:'공격속도',cdr:'쿨타임 감소',armor:'받는 피해 감소',move:'이동속도'};
-const PCT=new Set(['speed','cdr','armor','move']);
+const ST=['power','hp','speed','cdr','armor','move','steal'];
+const NAME={power:'공격력',hp:'최대 체력',speed:'공격속도',cdr:'쿨타임 감소',armor:'받는 피해 감소',move:'이동속도',steal:'생명력 흡수'};
+const PCT=new Set(['speed','cdr','armor','move','steal']);
+// Camp bulk sale limits: only common, unworn, cheap, non-ring, non-unique gear; at most BULK_CAP items per sale.
+const BULK_CAP=20,BULK_PRICE=30;
 const SLOT_NAME={weapon:'무기',head:'투구',body:'갑옷',hands:'장갑',feet:'신발',ear:'귀걸이',neck:'목걸이',belt:'벨트',ring1:'반지 I',ring2:'반지 II'};
 // 3-column paper doll; null entries are empty grid cells that keep the figure centered.
 const DOLL=['neck','head','ear','weapon','body','hands','ring1','belt','ring2',null,'feet',null];
@@ -39,7 +41,7 @@ function snapshot(){
  for(const i of bag.list){
   const m=model[i.id];if(!m||m.k!==k)continue;
   const o=i.options||{},stats={power:i.power+(o.power||0),hp:i.life+(o.hp||0)};
-  for(const x of ['speed','cdr','armor','move'])if(o[x])stats[x]=o[x];
+  for(const x of ['speed','cdr','armor','move','steal'])if(o[x])stats[x]=o[x];
   items.push({uid:i.uid,src:'w',slot:'weapon',group:'weapon',icon:k,name:m.name,title:(i.rank!=null?'['+Hunt.rarity[i.rank].name+'] ':'')+m.name,
    rank:i.rank??0,req:i.rank!=null?i.req:0,stats,note:m.skill+' · '+m.desc,price:8+i.power*2+i.life,
    worn:bag.eq[k]===i.uid&&(i.req||1)<=level()?'weapon':null});
@@ -47,7 +49,7 @@ function snapshot(){
  for(const g of v.gear){
   const stats={...g.options};if(g.base)stats.armor=(stats.armor||0)+g.base;
   items.push({uid:g.uid,src:'g',slot:null,group:g.group,icon:g.group,name:g.name,title:g.title,rank:g.rank,req:g.req,stats,
-   note:g.uniqueText?'고유: '+g.uniqueText:'',price:g.price,worn:Object.keys(v.wear).find(sl=>v.wear[sl]===g.uid)||null});
+   note:g.uniqueText?'고유: '+g.uniqueText:'',price:g.price,unique:!!g.unique,worn:Object.keys(v.wear).find(sl=>v.wear[sl]===g.uid)||null});
  }
  return {k,items,v};
 }
@@ -72,10 +74,59 @@ function slotHtml(slot){
   +icon(it?it.icon:group==='weapon'?snap.k:group)+'<small>'+(it?(it.req?'Lv.'+it.req:it.group==='weapon'?'기본':'무제한'):SLOT_NAME[slot])+'</small>'+(it&&it.rank?'<u>'+'◆'.repeat(it.rank)+'</u>':'')+'</button>';
 }
 function cellHtml(it,i){
- const sel=st.sel===it.uid,lock=lockedBy(it);
- const label=it.title+' '+(SLOT_NAME[it.group==='ring'?'ring1':it.group]||'').replace(/ I$/,'')+(it.req?' 착용 Lv.'+it.req:'')+(it.worn?' 장착 중':'')+(lock?' 레벨 부족':'');
- return '<button type="button" class="cell r'+it.rank+(sel?' sel':'')+(it.worn?' worn':'')+(lock?' lock':'')+'" style="--c:'+colorOf(it.rank)+'" data-act="item" data-i="'+i+'" aria-pressed="'+sel+'" aria-label="'+esc(label)+'">'
-  +icon(it.icon)+(it.req?'<small>Lv.'+it.req+'</small>':'')+(it.rank?'<u>'+'◆'.repeat(it.rank)+'</u>':'')+(it.worn?'<b>장착</b>':'')+'</button>';
+ const bulk=!!st.bulk,ok=bulk&&bulkOk(it),pick=bulk&&st.bulk.sel.has(it.uid);
+ const sel=bulk?pick:st.sel===it.uid,lock=lockedBy(it);
+ const label=it.title+' '+(SLOT_NAME[it.group==='ring'?'ring1':it.group]||'').replace(/ I$/,'')+(it.req?' 착용 Lv.'+it.req:'')+(it.worn?' 장착 중':'')+(lock?' 레벨 부족':'')+(bulk?(ok?' · 일괄 판매 '+it.price+'G'+(pick?' 선택됨':''):' · 일괄 판매 불가'):'');
+ return '<button type="button" class="cell r'+it.rank+(sel?' sel':'')+(it.worn?' worn':'')+(lock?' lock':'')+(bulk&&!ok?' dim':'')+(pick?' bsel':'')+'" style="--c:'+colorOf(it.rank)+'" data-act="item" data-i="'+i+'" aria-pressed="'+sel+'"'+(bulk&&!ok?' aria-disabled="true"':'')+' aria-label="'+esc(label)+'">'
+  +icon(it.icon)+(it.req?'<small>Lv.'+it.req+'</small>':'')+(it.rank?'<u>'+'◆'.repeat(it.rank)+'</u>':'')+(pick?'<b>✓</b>':it.worn?'<b>장착</b>':'')+'</button>';
+}
+// ---- camp bulk sale -----------------------------------------------------------------------------------------
+// Eligible = common rank, not worn (also not worn by any class), no unique effect, not a ring, price <= BULK_PRICE.
+// Rare and above only sell through the single-item confirmation. Nothing is mutated until the explicit confirm.
+const weaponHeld=uid=>Object.values(bag.eq).includes(uid);
+function bulkOk(it){
+ return !!it&&!it.worn&&!(it.src==='w'&&weaponHeld(it.uid))&&(it.rank|0)===0&&it.group!=='ring'&&!it.unique&&it.price>=0&&it.price<=BULK_PRICE;
+}
+const bulkEligible=()=>snap.items.filter(bulkOk);
+function bulkPicked(){
+ const items=[...st.bulk.sel].map(byUid).filter(Boolean);
+ return {items,total:items.reduce((a,i)=>a+i.price,0)};
+}
+function bulkToggle(uid){
+ const b=st.bulk,it=byUid(uid);if(!b||!bulkOk(it))return;
+ b.ask=false;b.msg='';
+ if(b.sel.has(uid))b.sel.delete(uid);
+ else if(b.sel.size<BULK_CAP)b.sel.add(uid);
+ else b.msg='한 번에 최대 '+BULK_CAP+'개까지 고를 수 있어요.';
+}
+// Commit: re-read the live bag, re-check EVERY item and the previewed total, then change everything or nothing.
+function bulkCommit(){
+ const b=st.bulk;if(!b||!b.ask)return false;
+ b.ask=false;snap=snapshot();
+ const uids=[...b.sel],items=uids.map(byUid);
+ const stale=m=>{b.sel=new Set(uids.filter(u=>bulkOk(byUid(u))));b.msg=m||'목록이 바뀌어 아무것도 팔지 않았어요. 선택을 다시 확인해 주세요.';return false;};
+ if(!canAct()||!uids.length||uids.length>BULK_CAP||items.some(it=>!bulkOk(it)))return stale();
+ const total=items.reduce((a,i)=>a+i.price,0);
+ if(total!==b.total||uids.length!==b.count)return stale();
+ const weapons=items.filter(i=>i.src==='w'),gear=items.filter(i=>i.src==='g');
+ if(weapons.some(i=>!bag.list.some(v=>v.uid===i.uid)||weaponHeld(i.uid)))return stale();
+ const gearTotal=gear.length?RPG.sellMany(gear.map(i=>i.uid),gear.reduce((a,i)=>a+i.price,0)):0;
+ if(gearTotal===null)return stale();
+ const gone=new Set(weapons.map(i=>i.uid));
+ bag.list=bag.list.filter(v=>!gone.has(v.uid));bag.coins+=total;saveGear();
+ b.sel=new Set();b.total=0;b.count=0;b.msg='판매 완료 · '+items.length+'개 · +'+total+'G';
+ sync();return true;
+}
+function bulkHtml(){
+ const b=st.bulk,{items,total}=bulkPicked(),elig=bulkEligible().length;
+ let h='<h3>일괄 판매</h3><p class="meta">일반 등급 · 미착용 · '+BULK_PRICE+'G 이하 장비만 고를 수 있어요. 반지, 희귀 이상, 고유 효과, 착용 중인 장비는 일괄 판매에서 제외돼요. 희귀 이상은 개별 판매에서 한 번 더 확인해요.</p>'
+  +'<p class="sum" role="status">선택 '+items.length+' / '+BULK_CAP+'개 · 예상 수익 '+total+'G · 판매 가능 '+elig+'개</p>';
+ if(b.msg)h+='<p class="why" role="status">'+esc(b.msg)+'</p>';
+ if(items.length)h+='<ul class="bulkList">'+items.map(i=>'<li>'+esc(i.title)+' <b>'+i.price+'G</b></li>').join('')+'</ul>';
+ if(b.ask)h+='<p class="warn">'+items.length+'개를 합계 '+total+'G에 팔면 되돌릴 수 없어요.</p><div class="acts"><button type="button" data-act="bulkno">취소</button><button type="button" class="danger" data-act="bulkgo">정말 판매 · '+items.length+'개 · '+total+'G</button></div>';
+ else h+='<div class="acts"><button type="button" data-act="bulkall"'+(elig?'':' disabled')+'>조건에 맞는 장비 선택 ('+Math.min(elig,BULK_CAP)+')</button><button type="button" data-act="bulknone"'+(items.length?'':' disabled')+'>선택 해제</button>'
+  +'<button type="button" class="primary" data-act="bulkask"'+(items.length?'':' disabled')+'>선택 판매 · '+total+'G</button><button type="button" data-act="bulkoff">일괄 판매 닫기</button></div>';
+ return h;
 }
 function rowsFor(it,cur,single){
  const keys=ST.filter(k=>(it.stats[k]||0)||(cur&&cur.stats[k]));
@@ -88,6 +139,7 @@ function rowsFor(it,cur,single){
  }).join('');
 }
 function detailHtml(){
+ if(st.bulk)return bulkHtml();
  const it=st.sel?byUid(st.sel):null,camp=canAct();
  if(!it){
   const worn=snap.items.filter(i=>i.worn),sum={};
@@ -136,7 +188,7 @@ function render(){
    +'<b>'+(carried?'이 조건에 맞는 장비가 없어요':'가방이 비어 있어요')+'</b><span>'+(carried?'위의 필터를 바꿔 보세요.':'몬스터를 잡으면 바닥에 장비가 떨어져요. 가까이 가서 주운 뒤 안전지대에서 장착하세요. 정예와 보스일수록 좋은 장비가 나와요.')+'</span></div>';
  el.innerHTML='<section class="invPanel" aria-label="장비 가방">'
   +'<header class="invHead"><h2 id="invTitle">장비 · 가방</h2><span class="invGold">'+bag.coins.toLocaleString('ko-KR')+' G</span>'
-  +(camp?'<button type="button" data-act="skills">스킬 설정</button>':'')+'<button type="button" data-act="close">닫기</button>'
+  +(camp?'<button type="button" data-act="skills">스킬 설정</button><button type="button" data-act="bulk" aria-pressed="'+!!st.bulk+'">일괄 판매</button>':'')+'<button type="button" data-act="close">닫기</button>'
   +'<span class="invMode'+(camp?' ok':'')+'">'+(camp?'안전지대 · 장착·해제·판매 가능':inRun()?'읽기 전용 · 안전지대 밖':'읽기 전용 · 로비')+'</span></header>'
   +'<div class="invMain"><div class="invBody"><div class="doll">'+SIL+DOLL.map(slotHtml).join('')+'</div>'
   +'<div class="chips" role="group" aria-label="가방 필터">'+chips+'<span class="cnt">가방 '+carried+(others?' · 다른 직업 무기 '+others:'')+'</span></div>'
@@ -178,11 +230,20 @@ function sell(){
  st.sel=null;sync();return true;
 }
 function run(act,d={}){
+ // While bulk mode is open the single-item actions are inert, so nothing is equipped or sold by accident.
+ if(st.bulk&&['equip','unequip','ask','sellgo','sellno','slot','ring'].includes(act))return;
  switch(act){
   case 'close':close();return;
   case 'skills':if(!canAct())return;hide();RPG.spells();return;
+  case 'bulk':if(canAct()){st.bulk=st.bulk?null:{sel:new Set(),ask:false,msg:'',total:0,count:0};st.ask=false;}break;
+  case 'bulkoff':st.bulk=null;break;
+  case 'bulkall':if(st.bulk&&canAct()){snap=snapshot();st.bulk.sel=new Set(bulkEligible().slice(0,BULK_CAP).map(i=>i.uid));st.bulk.ask=false;st.bulk.msg='';}break;
+  case 'bulknone':if(st.bulk){st.bulk.sel=new Set();st.bulk.ask=false;st.bulk.msg='';}break;
+  case 'bulkask':if(st.bulk&&canAct()){snap=snapshot();const {items,total}=bulkPicked();if(items.length&&items.every(bulkOk)){st.bulk.ask=true;st.bulk.total=total;st.bulk.count=items.length;st.bulk.msg='';}}break;
+  case 'bulkno':if(st.bulk)st.bulk.ask=false;break;
+  case 'bulkgo':bulkCommit();break;
   case 'slot':pickSlot(d.slot);break;
-  case 'item':if(d.uid&&byUid(d.uid)){st.sel=d.uid;st.ask=false;}break;
+  case 'item':if(st.bulk){if(d.uid)bulkToggle(d.uid);break;}if(d.uid&&byUid(d.uid)){st.sel=d.uid;st.ask=false;}break;
   case 'filter':st.filter=d.f||'all';st.group=null;st.slot=null;break;
   case 'ring':st.ring=target(byUid(st.sel)||{group:'ring'})==='ring1'?'ring2':'ring1';break;
   case 'equip':equip();break;
@@ -196,7 +257,7 @@ function run(act,d={}){
 }
 function refocus(act,d){
  const el=root();if(!el||!el.querySelector)return;
- const q=act==='slot'?'[data-slot="'+d.slot+'"]':act==='item'&&d.uid?'[data-i="'+snap.items.findIndex(i=>i.uid===d.uid)+'"]':'[data-act="'+(act==='sellgo'||act==='sellno'?'ask':act==='equip'||act==='unequip'?'close':act)+'"]';
+ const q=act==='slot'?'[data-slot="'+d.slot+'"]':act==='item'&&d.uid?'[data-i="'+snap.items.findIndex(i=>i.uid===d.uid)+'"]':'[data-act="'+(act==='sellgo'||act==='sellno'?'ask':act==='equip'||act==='unequip'?'close':act==='bulkgo'||act==='bulkno'||act==='bulkask'?'bulkall':act)+'"]';
  const n=el.querySelector(q);if(n&&n.focus)n.focus({preventScroll:true});
 }
 function open(){

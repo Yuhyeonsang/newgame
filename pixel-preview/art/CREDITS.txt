@@ -8,3 +8,13 @@ forest_*.png — Tiny RPG Forest (Tiny RPG Adventure) by Ansimuz
 Source: OpenGameArt, Tiny RPG Forest, author ZIP (tiny-RPG-forest-files/PNG)
 License: CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
 Unmodified environment PNGs and hero, mole and treant idle/walk sheets, renamed.
+
+hero3d/*.glb, hero3d/Textures/colormap.png — Mini Characters (Kenney Game Assets) by Kenney (www.kenney.nl)
+Models used: raider.glb, female-d.glb, male-d.glb, anim.glb (animations idle/walk) and their shared colormap texture.
+License: CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/ (attribution is not required; given as thanks).
+Files are used unmodified; the game fits, poses and lights them at runtime and builds its own weapon props from primitives.
+
+vendor/three/three.module.min.js, GLTFLoader.js, BufferGeometryUtils.js — three.js, Copyright 2010-2024 Three.js Authors
+License: MIT (full text in vendor/three/LICENSE). Bundled locally; no CDN is used. Source: https://github.com/mrdoob/three.js
+GLTFLoader.js and BufferGeometryUtils.js are three.js addon (examples/jsm) modules whose imports reference the local
+./three.module.min.js file instead of the bare "three" specifier, so no import map or CDN is needed.

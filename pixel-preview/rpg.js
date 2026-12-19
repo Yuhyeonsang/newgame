@@ -1,16 +1,22 @@
 'use strict';
 const RPG=(()=>{
 const SLOTS={head:'투구',body:'갑옷',hands:'장갑',feet:'신발',ear:'귀걸이',neck:'목걸이',belt:'벨트',ring1:'반지 I',ring2:'반지 II'};
-const statsText={power:'공격력',speed:'공격속도',cdr:'쿨타임 감소',hp:'최대 체력',armor:'받는 피해 감소',move:'이동속도'};
-const pct=new Set(['speed','cdr','armor','move']);
+const statsText={power:'공격력',speed:'공격속도',cdr:'쿨타임 감소',hp:'최대 체력',armor:'받는 피해 감소',move:'이동속도',steal:'생명력 흡수'};
+const pct=new Set(['speed','cdr','armor','move','steal']);
+// New entries are only ever appended: saved gear stores the table index in `type`. Index 9 is the early life-steal necklace
+// (accessory, no level limit, first option line is always the steal option even at the common rank).
 const table=[
  ['head','철제 투구','hp','armor'],['body','순찰대 갑옷','armor','hp'],['hands','사냥꾼 장갑','speed','power'],['feet','재빠른 장화','move','hp'],
- ['ear','메아리 귀걸이','cdr','speed'],['neck','황혼 목걸이','power','cdr'],['belt','수호 벨트','hp','armor'],['ring','별빛 반지','power','speed'],['ring','회오리 반지','cdr','move']
+ ['ear','메아리 귀걸이','cdr','speed'],['neck','황혼 목걸이','power','cdr'],['belt','수호 벨트','hp','armor'],['ring','별빛 반지','power','speed'],['ring','회오리 반지','cdr','move'],
+ ['neck','핏빛 목걸이','steal','power']
 ];
 const common=[
  {id:'step',name:'돌파 보법',level:2,cd:7,icon:'↝',desc:'짧게 이동해 포위에서 빠집니다. 피해 없음.'},
  {id:'focus',name:'전투 호흡',level:4,cd:13,icon:'✧',desc:'체력을 조금 회복합니다.'},
- {id:'mark',name:'균열 표식',level:7,cd:12,icon:'◇',desc:'주변 적의 이동을 잠시 늦춥니다. 피해 없음.'}
+ {id:'mark',name:'균열 표식',level:7,cd:12,icon:'◇',desc:'주변 적의 이동을 잠시 늦춥니다. 피해 없음.'},
+ // Elemental skills unlock from the saved CHARACTER level (hunts raise it); in-run combat level rarely passes 3.
+ {id:'flame',name:'화염 강타',char:3,cd:8,icon:'♨',desc:'0.16초 뒤 앞쪽 한 지점이 폭발하고(최대 8마리), 그 자리에 불씨가 2.5초 남아 범위 안 적을 6번 태웁니다. 번개와 달리 지점을 노리는 기술입니다.'},
+ {id:'bolt',name:'연쇄 번개',char:5,cd:10,icon:'↯',desc:'가까운 적 한 마리에 번개를 내리고 근처 적에게 최대 3번 튑니다(총 4마리). 벽 너머로는 튀지 않고 뒤로 갈수록 약해집니다.'}
 ];
 const branches={
  great:[
@@ -59,7 +65,7 @@ const save=()=>{try{RiftStore.setItem(key,JSON.stringify(profile))}catch{}};
 const ownsHere=(id)=>id==='weapon'||(profile.learn[s.k]||[]).includes(id);
 function fits(i,slot){const type=table[i.type][0];return type==='ring'?slot==='ring1'||slot==='ring2':type===slot;}
 function equippedAt(slot){return profile.gear.find(i=>i.uid===profile.wear[slot])||null;}
-function attrib(){const ans={power:0,speed:0,cdr:0,hp:0,armor:0,move:0};for(const slot of Object.keys(SLOTS)){const i=equippedAt(slot);if(i){for(const[k,v]of Object.entries(i.options))ans[k]+=v;if(i.req>0)ans.armor+=1+Math.floor(i.req/5);}}if(s?.equipped?.options)for(const[k,v]of Object.entries(s.equipped.options))ans[k]+=v;return ans;}
+function attrib(){const ans={power:0,speed:0,cdr:0,hp:0,armor:0,move:0,steal:0};for(const slot of Object.keys(SLOTS)){const i=equippedAt(slot);if(i){for(const[k,v]of Object.entries(i.options))ans[k]+=v;if(i.req>0)ans.armor+=1+Math.floor(i.req/5);}}if(s?.equipped?.options)for(const[k,v]of Object.entries(s.equipped.options))ans[k]+=v;return ans;}
 function slots(){return profile.slots[s.k] ||= ['weapon',null,null,null,null,null];}
 function joined(options){return Object.entries(options).map(([k,v])=>statsText[k]+' +'+v+(pct.has(k)?'%':'')).join(' · ');}
 function change(slot,i){
@@ -71,7 +77,7 @@ function basics(){return [...common,...branches[s.k]];}
 function unlockLevel(){
  if(!s)return;
  const l=profile.learn[s.k] ||= [];
- for(const x of basics())if(x.level&&x.level<=s.lv&&!l.includes(x.id)){
+ for(const x of basics())if(((x.level&&x.level<=s.lv)||(x.char&&x.char<=Hunt.stat.lv))&&!l.includes(x.id)){
   l.push(x.id);const q=slots(),i=q.indexOf(null);if(i>=0)q[i]=x.id;
   notice('스킬 습득: '+x.name+(i>=0?' · '+(i+1)+'번 슬롯':''));
  }
@@ -139,6 +145,8 @@ function fire(i){
  case 'step':p.evade=k==='bow'?.09:.14;wave(p.x,p.y,p.a,34,1.1,'#b9e9ff');break;
  case 'focus':p.hp=Math.min(p.max,p.hp+Math.ceil(p.max*.11));wave(p.x,p.y,p.a,48,pi,'#98edc0');break;
  case 'mark':crowd(121,pi,0,2.8);wave(p.x,p.y,p.a,121,pi,'#ceb0ef');break;
+ case 'flame':flameStrike();break;
+ case 'bolt':if(!chainBolt()){s.skillCD[id]=.6;notice('연쇄 번개 · 사거리 안에 적이 없어요');return false;}break;
  case 'g_edge':cut(118,1.78,36);break;
  case 'g_break':cut(143,.52,64);break;
  case 'g_rare':cut(118,pi,15);crowd(135,pi,82,.7);wave(p.x,p.y,p.a,143,pi,'#eb98d8');break;
@@ -184,6 +192,16 @@ function sell(uid){
  const i=profile.gear.find(g=>g.uid===uid);
  if(!i||!inCamp()||Object.values(profile.wear).includes(uid))return false;
  profile.gear=profile.gear.filter(g=>g.uid!==uid);bag.coins+=sellValue(i);save();saveGear();return true;
+}
+// Batch sale for the inventory. The whole batch is re-checked here (camp, owned, not worn, still the previewed price);
+// any stale entry returns null and nothing at all is removed. The caller adds the coins.
+function sellMany(uids,expectTotal){
+ if(!inCamp()||!Array.isArray(uids)||!uids.length)return null;
+ const ids=new Set(uids);if(ids.size!==uids.length)return null;
+ const worn=new Set(Object.values(profile.wear));let total=0;
+ for(const uid of ids){const i=profile.gear.find(g=>g.uid===uid);if(!i||worn.has(uid))return null;total+=sellValue(i);}
+ if(expectTotal!==undefined&&expectTotal!==total)return null;
+ profile.gear=profile.gear.filter(g=>!ids.has(g.uid));save();return total;
 }
 function addTabs(){
  const wrap=$('rpgTabs');wrap.hidden=false;
@@ -266,7 +284,7 @@ function spells(){
  }]);
  for(let i=0;i<6;i++)rows.push([(i+1)+'번 · '+skillName(q[i]),'눌러서 배운 스킬을 등록',()=>chooseSkill(i)]);
  const locked=basics().filter(x=>!ownsHere(x.id));
- prompt('안전지대 · 스킬 설정','6개 스킬 슬롯',locked.map(x=>x.name+' '+(x.rare?'(레어 스킬북)':('Lv.'+x.level))).join(' · ')||'모든 스킬을 배웠어요.',rows);addTabs();
+ prompt('안전지대 · 스킬 설정','6개 스킬 슬롯',locked.map(x=>x.name+' '+(x.rare?'(레어 스킬북)':x.char?('캐릭터 Lv.'+x.char):('Lv.'+x.level))).join(' · ')||'모든 스킬을 배웠어요.',rows);addTabs();
 }
 function chooseSkill(i){
  if(!inCamp())return;
@@ -285,7 +303,7 @@ for(let i=0;i<6;i++){
  // Drop only the click synthesized from that touch; keyboard (detail 0) and mouse clicks still fire.
  b.addEventListener('click',e=>{if(e?.detail>0&&skipClick>Date.now()){skipClick=0;return;}skipClick=0;fire(i);});
 }
-return {view,wear,unwear,sell,spells,reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx,compare:compareLines,uniqueText:u=>uniqueInfo[u]?uniqueInfo[u]+' — '+uniqueDesc[u]:''};
+return {view,wear,unwear,sell,sellMany,spells,reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx,compare:compareLines,uniqueText:u=>uniqueInfo[u]?uniqueInfo[u]+' — '+uniqueDesc[u]:''};
 })();
 
 globalThis.rpgReady=true;

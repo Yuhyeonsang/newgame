@@ -1,14 +1,24 @@
 'use strict';
 const Hunt=(()=>{
  const maps={
-  mist:{name:'안개 숲길',boss:'안개 사냥꾼',elite:'숲의 추적자',loot:'잔향 귀걸이',unique:'echo',type:4,goal:16,accent:'#83efba',hint:'질주하는 망령 · 순환 산책로',blocks:[[450,440,84,140],[806,440,84,140]]},
-  crypt:{name:'폐허 묘지',boss:'묘지의 집행자',elite:'석관 수호자',loot:'불씨 반지',unique:'ember',type:7,goal:18,accent:'#efafff',hint:'골렘 호위대 · 무너진 기둥 사이로 유인',blocks:[[482,302,68,68],[764,352,64,64],[360,500,72,72],[912,480,70,70],[532,670,64,64],[798,736,72,72]]},
-  chapel:{name:'폐성당',boss:'낙인의 사제',elite:'방패 정예',loot:'잔향 귀걸이',unique:'echo',type:4,goal:12,accent:'#a9b5fe',shade:'#31346749',hint:'빠른 망령 · 정예의 넓은 파동',blocks:[[365,365,52,156],[920,365,52,156],[365,685,52,132],[920,685,52,132]]},
-  mine:{name:'폐광',boss:'용광로 파수꾼',elite:'광산 감시자',loot:'불씨 반지',unique:'ember',type:7,goal:14,accent:'#f3b86e',shade:'#6c38223b',hint:'단단한 골렘 · 바닥의 폭발 예고',blocks:[[269,288,156,46],[878,288,156,46],[269,707,156,46],[878,707,156,46]]}
+  mist:{name:'안개 숲길',boss:'안개 사냥꾼',elite:'숲의 추적자',loot:'잔향 귀걸이',unique:'echo',type:4,goal:16,accent:'#83efba',hint:'질주하는 망령 · 순환 산책로',w:1760,h:1280,
+   // original footprints first (tests and spawns rely on them), then the east grove and southern marsh
+   blocks:[[450,440,84,140],[806,440,84,140],[1420,330,70,70],[1560,560,80,80],[1440,800,70,70],[1650,300,56,56],[300,1120,90,80],[720,1160,100,70],[1120,1110,80,80],[1300,1190,120,50]]},
+  crypt:{name:'폐허 묘지',boss:'묘지의 집행자',elite:'석관 수호자',loot:'불씨 반지',unique:'ember',type:7,goal:18,accent:'#efafff',hint:'골렘 호위대 · 무너진 기둥 사이로 유인',w:1640,h:1300,
+   blocks:[[482,302,68,68],[764,352,64,64],[360,500,72,72],[912,480,70,70],[532,670,64,64],[798,736,72,72],[1400,300,90,50],[1400,520,90,50],[1400,740,90,50],[1530,420,60,110],[330,1100,100,60],[700,1130,120,70],[1050,1090,90,90],[1300,1120,140,60]]},
+  chapel:{name:'폐성당',boss:'낙인의 사제',elite:'방패 정예',loot:'잔향 귀걸이',unique:'echo',type:4,goal:12,accent:'#a9b5fe',shade:'#31346749',hint:'빠른 망령 · 정예의 넓은 파동',w:1700,h:1300,
+   blocks:[[365,365,52,156],[920,365,52,156],[365,685,52,132],[920,685,52,132],[1440,380,56,150],[1440,690,56,150],[1560,540,76,120],[440,1130,150,52],[1060,1130,150,52],[1600,1100,60,100]]},
+  mine:{name:'폐광',boss:'용광로 파수꾼',elite:'광산 감시자',loot:'불씨 반지',unique:'ember',type:7,goal:14,accent:'#f3b86e',shade:'#6c38223b',hint:'단단한 골렘 · 바닥의 폭발 예고',w:1720,h:1250,
+   blocks:[[269,288,156,46],[878,288,156,46],[269,707,156,46],[878,707,156,46],[1420,300,140,50],[1420,720,140,50],[1590,500,70,110],[250,1100,160,50],[650,1080,90,110],[1000,1110,170,50],[1450,1120,120,50]]}
  };
+ // Playable size. Practice (no hunt) keeps the original 1340x1020 field.
+ const drill={w:1340,h:1020};
+ function bounds(h){const m=h&&maps[h.id];return m?{w:m.w,h:m.h}:{...drill};}
  const modes={normal:'보통',hard:'어려움'};
  const rarity=[{name:'일반',color:'#d0d7e4'},{name:'희귀',color:'#8bd7b5'},{name:'레어',color:'#cba2fa'},{name:'전설',color:'#ffc47a'}];
- const keys=['power','hp','speed','cdr','armor','move'];
+ // 'steal' = life steal %, deliberately small: single option cap 4, and the game caps the worn total at 8.
+ const keys=['power','hp','speed','cdr','armor','move','steal'];
+ const cap=k=>k==='hp'?40:k==='steal'?4:18;
  const db='newgame.rift.hunt.character.v1',owned=(a,k)=>Object.hasOwn(a,k);
  const stat={lv:1,xp:0,clears:{}};
  function reload(){
@@ -77,11 +87,11 @@ const Hunt=(()=>{
   const rankN=Math.max(0,Math.min(3,r|0)),pool=[...new Set([...preferences,...keys])],options={};
   for(let i=0;i<=rankN;i++){
    const index=i===0&&preferences.length?0:Math.floor(rng()*pool.length),k=pool.splice(index,1)[0];
-   const min=k==='hp'?6:k==='power'?2:2,spread=k==='hp'?11:6;
-   options[k]=Math.min(k==='hp'?40:18,min+Math.floor(rng()*spread)+Math.floor(il/(k==='hp'?3:9)));
+   const min=k==='hp'?6:k==='steal'?1:2,spread=k==='hp'?11:k==='steal'?2:6;
+   options[k]=Math.min(cap(k),min+Math.floor(rng()*spread)+Math.floor(il/(k==='hp'?3:k==='steal'?40:9)));
   }return options;
  }
- function validOptions(o,r){return o&&Number.isInteger(r)&&r>=0&&r<=3&&Object.keys(o).length===r+1&&Object.entries(o).every(([k,v])=>keys.includes(k)&&Number.isInteger(v)&&v>=1&&v<=(k==='hp'?40:18));}
+ function validOptions(o,r){return o&&Number.isInteger(r)&&r>=0&&r<=3&&Object.keys(o).length===r+1&&Object.entries(o).every(([k,v])=>keys.includes(k)&&Number.isInteger(v)&&v>=1&&v<=cap(k));}
  function inspect(h){return h?maps[h.id].name+' · '+modes[h.diff]:'연습 구역';}
  function progress(h,kills){
   if(!h)return null;
@@ -122,5 +132,5 @@ const Hunt=(()=>{
   }
  }
  function hazard(h){if(!h?.zone)return;const z=h.zone,fade=bound(1-(z.at-s.t)/1.14,0,1);g.lineWidth=3;circle(z.x,z.y,z.r,h.id==='mine'?'#ff765547':'#d881ff36',maps[h.id].accent);circle(z.x,z.y,Math.max(3,z.r*fade),null,maps[h.id].accent+'ab');}
- return {reload,regions,regionOf,detail,maps,modes,rarity,keys,stat,need,menu,bind,entry,goal,clear,addXp,levelFor,rank,roll,validOptions,inspect,progress,step,blocked,paint,hazard};
+ return {reload,regions,regionOf,detail,bounds,maps,modes,rarity,keys,stat,need,menu,bind,entry,goal,clear,addXp,levelFor,rank,roll,validOptions,inspect,progress,step,blocked,paint,hazard};
 })();

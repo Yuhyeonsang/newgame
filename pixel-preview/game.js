@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), cv=$('arena'),g=cv.getContext('2d'),pi=Math.PI,T=2*pi;
-const BUILD="rift-horde15";
+const BUILD="rift-feel16";
 async function checkPreviewBuild(){
  if(typeof location==='undefined')return;
  const page=new URL(location.href);
@@ -128,11 +128,11 @@ function grab(){
   const x=drop.item;notice('획득: '+model[x.id].name+' · 공격 +'+x.power+' / 체력 +'+x.life);
  }
 }
-function inventory(page='gear'){
- if(mode==='bag'&&typeof page!=='string'){playing();sync();return;}
- if(mode!=='run'&&mode!=='bag')return;
- if(!inCamp()){notice('바닥의 푸른 원 · 안전지대에서만 장착과 판매가 가능해요');return;}
- mode='bag';showCamp(page==='sell'?'sell':'gear');
+// The bag is an icon inventory (inv.js). Outside the safe camp it is read-only and combat time stays paused.
+function inventory(){
+ if(mode==='bag'){Inv.hide();playing();sync();return;}
+ if(mode!=='run')return;
+ mode='bag';keys.clear();stick=null;point=null;$('dialog').hidden=true;Inv.open();
 }
 function showCamp(page){
  const price=i=>8+i.power*2+i.life;
@@ -166,11 +166,11 @@ function fit(){const r=cv.getBoundingClientRect();size={w:r.width,h:r.height,d:M
 addEventListener('resize',fit);fit();
 function seed(n){return ()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296)}
 function init(k,dur){
- const d=kit[k];return {k,d,dur,hunt:Hunt.entry(dur),t:0,p:{x:670,y:510,vx:0,vy:0,walk:0,pose:0,hp:d.hp,max:d.hp,a:0,cd:0,auto:0,iframe:0,dash:0,guard:0,combo:0}, hits:[],fx:[],float:[],en:[],shots:[],xp:0,lv:1,target:11,kills:0,guardHits:0,combos:0,gear:null,equipped:null,lifeBonus:0,drops:[],elite:false,boss:false,next:0.55,dam:1,rate:1,lootCount:0,items:null,toast:'',toastAt:0,rng:seed(dur===60?834:938), flash:0,skillCD:{},rpgDrops:[],sparks:[],wiggle:0,camX:670,camY:510};
+ const d=kit[k];return {k,d,dur,hunt:Hunt.entry(dur),t:0,p:{x:670,y:510,vx:0,vy:0,walk:0,pose:0,hp:d.hp,max:d.hp,a:0,cd:0,auto:0,iframe:0,dash:0,guard:0,combo:0,px:670,py:510,run:0,lean:0,ha:0,settle:0,foot:0,stepN:0,kickT:0,kickS:0,kickA:0,wasMoving:false}, hits:[],fx:[],float:[],en:[],shots:[],dust:[],aimRng:seed(dur===60?4177:7311),forestOn:false,xp:0,lv:1,target:11,kills:0,guardHits:0,combos:0,gear:null,equipped:null,lifeBonus:0,drops:[],elite:false,boss:false,next:0.55,dam:1,rate:1,lootCount:0,items:null,toast:'',toastAt:0,rng:seed(dur===60?834:938), flash:0,skillCD:{},rpgDrops:[],sparks:[],wiggle:0,camX:670,camY:510};
 }
 function choose(k){if(!kit[k])return;selected=k;document.querySelectorAll('[data-kit]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.kit===k)))}
 document.querySelectorAll('[data-kit]').forEach(n=>n.onclick=()=>{choose(n.dataset.kit);showLobby('modes')});
-function playing(){stepDebt=0;mode='run';$('dialog').hidden=true;last=performance.now();keys.clear();stick=null;point=null;cv.focus({preventScroll:true});}
+function playing(){stepDebt=0;mode='run';$('dialog').hidden=true;$('inv').hidden=true;last=performance.now();keys.clear();stick=null;point=null;cv.focus({preventScroll:true});}
 function start(dur){audio.unlock();s=init(selected,dur);refreshGear();uiTime=0;$('home').hidden=true;$('skillbar').hidden=false;$('hud').hidden=$('controls').hidden=$('keys').hidden=false;playing();notice(dur===60?'연습: 정예는 18초에 등장':Hunt.inspect(s.hunt)+' · 먼저 무리를 처치하세요');sync();}
 $('start').onclick=()=>start(300);$('drill').onclick=()=>start(60);
 const accounts=RiftStore;
@@ -199,7 +199,7 @@ function renderHub(){
  info.hidden=true;$('gearHelp').hidden=true;$('socialHelp').hidden=true;
  $('equipment').setAttribute('aria-expanded','false');
  $('gearHelp').textContent='무기 '+bag.list.length+'개 · 방어구와 장신구 '+RPG.gearCount+'개 · 사냥터 안전지대에서 장착';
- $('equipment').onclick=()=>panel('gearHelp');
+ $('equipment').onclick=()=>{$('hubInfo').hidden=true;Inv.open();};
  $('social').setAttribute('aria-expanded','false');
  $('socialHelp').textContent='친구 · 파티 · PvP는 준비 중이라 지금은 사용할 수 없어요. 혼자 사냥은 그대로 즐길 수 있어요.';
  const panel=which=>{
@@ -243,7 +243,7 @@ function bindLobby(){
  fsState();
  showLobby('entry');
 }
-function home(){mode='home';s=null;Hunt.menu();stick=null;point=null;keys.clear();$('home').hidden=false;$('skillbar').hidden=true;$('dialog').hidden=$('hud').hidden=$('controls').hidden=$('keys').hidden=$('bossbar').hidden=true;$('toast').textContent='';$('campHint').hidden=true;showLobby('jobs');}
+function home(){mode='home';s=null;Hunt.menu();stick=null;point=null;keys.clear();$('home').hidden=false;$('skillbar').hidden=true;$('dialog').hidden=$('inv').hidden=$('hud').hidden=$('controls').hidden=$('keys').hidden=$('bossbar').hidden=true;$('toast').textContent='';$('campHint').hidden=true;showLobby('jobs');}
 function prompt(label,title,body,choices){
  $('dlgLabel').textContent=label;$('dlgTitle').textContent=title;$('dlgText').textContent=body;
  const nodes=choices.map(([title,note,fn])=>{const b=document.createElement('button'),strong=document.createElement('strong');strong.textContent=title;b.append(strong);if(note){const sub=document.createElement('small');sub.textContent=note;b.append(sub);}b.onclick=fn;return b;});
@@ -255,7 +255,7 @@ const moveCodes=new Set(['KeyA','KeyD','KeyW','KeyS','ArrowUp','ArrowDown','Arro
 function locCode(e){if(moveCodes.has(e.code))return e.code;return ({w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD','ㅈ':'KeyW','ㅁ':'KeyA','ㄴ':'KeyS','ㅇ':'KeyD'})[String(e.key).toLowerCase()]||e.code;}
 addEventListener('keydown',e=>{
  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6'].includes(e.code)&&mode==='run')e.preventDefault();
- if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(mode==='bag')inventory(false);else pause();}return}
+ if(e.code==='Escape'){e.preventDefault();if(!e.repeat){if(mode==='bag')inventory(false);else if(!$('inv').hidden)Inv.close();else pause();}return}
  if(e.code==='KeyE'&&(mode==='run'||mode==='bag')){e.preventDefault();if(!e.repeat)inventory(false);return}
  if(mode!=='run')return;const mc=locCode(e);if(moveCodes.has(mc)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();keys.add(mc);point=null;return;}if(!e.repeat&&e.code==='Space'){RPG.fire(0);return}if(!e.repeat&&/^Digit[1-6]$/.test(e.code)){RPG.fire(Number(e.code.at(-1))-1);return}keys.add(e.code);
 });
@@ -271,7 +271,13 @@ function wave(x,y,a,r,arc,color,spin=false){if(s.fx.length>=24)s.fx.shift();s.fx
 function number(x,y,text,color){if(s.float.length<75)s.float.push({x,y,text,color,t:.55});}
 function hit(e,base,slow=0){if(e.hp<=0)return;const amt=Math.round((base+(s.equipped?.power||0)+RPG.attrib().power)*s.dam);e.hp-=amt;e.hit=.12;e.slow=Math.max(e.slow,slow);impact(e,base>=33,amt);number(e.x,e.y-13,amt,'#ffe1ab');}
 function impact(e,strong,amt){if(s.k!=='bow')audio.thud(strong);const a=angle(s.p,e), n=strong?7:3; if(strong){s.wiggle=Math.max(s.wiggle,.10);}for(let i=0;i<n&&s.sparks.length<74;i++){const side=(i/(n-1)-.5)*1.95, speed=(strong?100:46)+30*(i%3);s.sparks.push({x:e.x,y:e.y-5,vx:Math.cos(a+side)*speed,vy:Math.sin(a+side)*speed,t:.18+i*.012,c:({great:'#ffb07c',shield:'#70ffdf',bow:'#fff597'})[s.k]});}}
-function cut(r,arc,damage,spin=false){const p=s.p;p.pose=.20;wave(p.x,p.y,p.a,r,arc,s.d.color,spin);for(const e of s.en)if(gap(p,e)<=r+e.r&&inArc(angle(p,e),p.a,arc))hit(e,damage);}
+// Visual-only follow-through: a short lunge toward the swing (or recoil away from a shot). Never moves the hitbox.
+function kick(a,amount){const p=s.p;p.kickA=a;p.kickS=amount;p.kickT=.14;}
+function puff(x,y,n,a,spread=1.1){
+ if(reducedFx.matches)return;
+ for(let i=0;i<n&&s.dust.length<22;i++){const d=a+(i/Math.max(1,n-1)-.5)*spread*(n>1?1:0),sp=14+8*i;s.dust.push({x,y,vx:Math.cos(d)*sp,vy:Math.sin(d)*sp*.6,r:3+i%2,t:.26,dur:.26});}
+}
+function cut(r,arc,damage,spin=false){const p=s.p;p.pose=.20;kick(p.a,spin||damage>=40?1.5:1);wave(p.x,p.y,p.a,r,arc,s.d.color,spin);for(const e of s.en)if(gap(p,e)<=r+e.r&&inArc(angle(p,e),p.a,arc))hit(e,damage);}
 // Intersect the segment's [0,1] interval with both axes of each hunt block.
 function wallBetween(x,y,X,Y){
  if(!s.hunt)return false;
@@ -290,11 +296,59 @@ function wallBetween(x,y,X,Y){
  }
  return false;
 }
-function shot(power,pierce,range,slow=0){const p=s.p,heavy=power>20;if(heavy||!(p.recoilUntil>s.t)){
-  p.pose=heavy?.18:.11;p.shotAngle=p.a;
+// Gunfire is a physical, non-homing bullet. It leaves the muzzle along `aim` (fixed at launch), has a finite
+// range/life and only ever hits what its own traveled segment touches, using enemies' CURRENT positions.
+const GUN_RANGE=430,GUN_SPREAD=.13;
+function shot(power,pierce,range,slow=0,aim=s.p.a){const p=s.p,heavy=power>20;if(heavy||!(p.recoilUntil>s.t)){
+  p.pose=heavy?.18:.11;p.shotAngle=aim;
   if(heavy)p.recoilUntil=s.t+.18;
- }s.shots.push({x:p.x,y:p.y,a:p.a,v:heavy?720:650,left:range,range,power,pierce,slow,hit:new Set()});const muzzle=heavy?26:18;
- wave(p.x+Math.cos(p.a)*muzzle,p.y+Math.sin(p.a)*muzzle,p.a,heavy?23:18,heavy?.38:.26,heavy?'#fff6a3':'#fff2c2');audio.shot(heavy);}
+ }const muzzle=heavy?26:18,mx=p.x+Math.cos(aim)*muzzle,my=p.y+Math.sin(aim)*muzzle,v=heavy?720:650;
+ // A muzzle behind cover (or past a thin wall) produces no bullet: the shot is spent on the wall.
+ if(!wallBetween(p.x,p.y,mx,my))s.shots.push({x:mx,y:my,a:aim,v,left:range,range,ttl:range/v+.1,power,pierce,slow,hit:new Set()});
+ kick(aim,heavy?-1.3:-.7);
+ wave(mx,my,aim,heavy?23:18,heavy?.38:.26,heavy?'#fff6a3':'#fff2c2');audio.shot(heavy);}
+// Nearest living enemy in range with a clear line; ties keep the earlier spawn.
+function gunTarget(){
+ const p=s.p;let best=null,near=GUN_RANGE;
+ for(const e of s.en){
+  if(e.hp<=0)continue;const d=gap(p,e);
+  if(d>=near||wallBetween(p.x,p.y,e.x,e.y))continue;
+  best=e;near=d;
+ }
+ return best;
+}
+// Auto-fire accuracy: exact when standing or barely moving (intentional aim); moving widens the random spread,
+// most when running away from the target, least when closing in. Manual skills stay exact (they aim along p.a).
+function gunSpread(a){
+ const p=s.p,sq=Depth.squash,sp=Math.hypot(p.vx,p.vy*sq);
+ const m=bound((sp/s.d.spd-.2)/.8,0,1);if(m<=0)return 0;
+ const [dx,dy]=norm(Math.cos(a),Math.sin(a)*sq),dot=(p.vx*dx+p.vy*sq*dy)/sp;
+ return GUN_SPREAD*m*(.7-.3*dot);
+}
+// Segment vs circle against enemies' current positions, ordered by where along the segment they are touched.
+function sweep(q,bx,by){
+ const dx=q.x-bx,dy=q.y-by,len=dx*dx+dy*dy,out=[];
+ for(const e of s.en){
+  if(e.hp<=0||q.hit.has(e))continue;
+  const t=len>0?bound(((e.x-bx)*dx+(e.y-by)*dy)/len,0,1):0,rx=bx+dx*t-e.x,ry=by+dy*t-e.y,r=e.r+10;
+  if(rx*rx+ry*ry<=r*r)out.push({e,t});
+ }
+ return out.sort((a,b)=>a.t-b.t);
+}
+function stepShots(dt){
+ for(const q of s.shots){
+  const bx=q.x,by=q.y,step=Math.min(q.v*dt,q.left);
+  q.x+=Math.cos(q.a)*step;q.y+=Math.sin(q.a)*step;q.left-=step;q.ttl-=dt;
+  if(q.x<-30||q.y<-30||q.x>map.w+30||q.y>map.h+30){q.left=0;continue;}
+  if(wallBetween(bx,by,q.x,q.y)){q.left=0;continue;}
+  for(const {e,t} of sweep(q,bx,by)){
+   if(q.pierce<=0)break;
+   if(wallBetween(bx+(q.x-bx)*t,by+(q.y-by)*t,e.x,e.y))continue;
+   q.hit.add(e);q.pierce--;hit(e,q.power,q.slow);audio.thud(false,true);if(q.power>20)wave(e.x,e.y,q.a,14,pi,'#fff7bb');
+  }
+ }
+ s.shots=s.shots.filter(q=>q.left>0&&q.ttl>0&&q.pierce>0);
+}
 function skill(){
  if(mode!=='run'||!s||inCamp())return false;
  const p=s.p,k=s.k;
@@ -307,7 +361,7 @@ function skill(){
  }
  if(p.cd>0)return false;
  p.cd=RPG.shorter(s.d.cd*(s.gear==='quick'?.76:1));
- if(k==='great'){p.dash=.16;p.chain=false;p.combo=.92;p.slashHit=new Set();cut(57,1.03,21);notice('한 번 더 누르면 회전 베기');}
+ if(k==='great'){puff(p.x,p.y+2,3,p.a+pi,1.2);p.dash=.16;p.chain=false;p.combo=.92;p.slashHit=new Set();cut(57,1.03,21);notice('한 번 더 누르면 회전 베기');}
  if(k==='shield'){p.guard=.66;wave(p.x,p.y,p.a,46,1.05,'#73ffdd');notice('정면 공격을 막으면 회복');}
  if(k==='bow'){shot(36,s.gear==='pierce'?10:6,s.gear==='pierce'?650:485,s.gear==='frost'?2.0:0);notice('관통 사격');}
  return true;
@@ -369,9 +423,26 @@ function manualAxis(){
  return [Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft')),
          Number(held('KeyS','ArrowDown'))-Number(held('KeyW','ArrowUp'))];
 }
+// Presentation only (never read by combat): travel-driven run blend, lean, footfalls, settle-on-stop,
+// a smoothed heading marker and ground dust. Reduced motion keeps only the static shadow and heading.
+function feel(dt,travel){
+ const p=s.p,calm=reducedFx.matches,top=s.d.spd*1.2;
+ const ease=rate=>1-Math.exp(-dt*rate),goal=bound(travel/dt/top,0,1.25);
+ p.run+=(goal-p.run)*ease(goal>p.run?16:10);
+ p.lean+=(bound(p.vx/top,-1,1)-p.lean)*ease(13);
+ const turn=Math.atan2(Math.sin(p.a-p.ha),Math.cos(p.a-p.ha));
+ p.ha=calm?p.a:p.ha+turn*ease(20);
+ p.foot=Math.max(0,p.foot-dt);p.settle=Math.max(0,p.settle-dt);p.kickT=Math.max(0,p.kickT-dt);
+ const n=Math.floor(p.walk/(s.forestOn?3:pi));
+ if(n!==p.stepN){p.stepN=n;if(p.moving&&p.run>.3){p.foot=.11;puff(p.x+(n%2?-5:5),p.y+2,1,p.a+pi);}}
+ if(p.wasMoving&&!p.moving&&p.run>.45){p.settle=.2;puff(p.x,p.y+2,2,p.a+pi,1.6);}
+ p.wasMoving=p.moving;
+ if(s.dust.length)s.dust=s.dust.filter(d=>{d.x+=d.vx*dt;d.y+=d.vy*dt;return(d.t-=dt)>0;});
+}
 function tick(dt){
  if(mode!=='run')return;
  const p=s.p,wasSafe=inCamp();
+ p.px=p.x;p.py=p.y;
  let [mx,my]=manualAxis();
  const v=s.d.spd*(p.guard>0?.69:1)*(1+Math.min(.2,RPG.attrib().move/100));
  let analog=1, click=null;
@@ -397,7 +468,7 @@ function tick(dt){
  if(!Hunt.blocked(s.hunt,xx,p.y,12))p.x=xx;else p.vx=0;
  if(!Hunt.blocked(s.hunt,p.x,yy,12))p.y=yy;else p.vy=0;
  const travel=Math.hypot(p.x-oldX,(p.y-oldY)*Depth.squash);
- p.moving=travel>.04;p.walk+=travel*.085;p.pose=Math.max(0,p.pose-dt);
+ p.moving=travel>.04;p.walk+=travel*.085;p.pose=Math.max(0,p.pose-dt);feel(dt,travel);
  if(point){if(travel<.1){point.halt+=dt;if(point.halt>.23)point=null;}else point.halt=0;}
  if(inCamp()){if(!wasSafe){p.dash=0;p.chain=false;p.combo=0;p.guard=0;p.echo=0;p.evade=0;notice('안전지대 · 가방에서 장비 장착 및 판매');}return;}
  s.t+=dt;s.flash=Math.max(0,s.flash-dt);RPG.updateCD(dt);for(const k of ['cd','auto','iframe','combo','guard','dash'])p[k]=Math.max(0,p[k]-dt);
@@ -409,21 +480,15 @@ function tick(dt){
  if(!s.hunt&&!s.boss&&s.t>s.dur-12){s.boss=true;spawn('boss');notice('균열의 파수꾼 등장');}
  if(s.t>=s.next&&s.en.length<68&&(!s.hunt||s.hunt.phase==='hunt'))spawnWave();
  if(p.auto<=0 && s.en.length){
-  const near=s.en.reduce((a,e)=>{
-   if(a&&gap(p,e)>=gap(p,a))return a;
-   if(s.k==='bow'&&s.hunt&&(e.hp<=0||gap(p,e)>=430||wallBetween(p.x,p.y,e.x,e.y)))return a;
-   return e;
-  },null);
-  if(s.k==='bow'&&near&&gap(p,near)<430){const a=p.a;p.a=angle(p,near);shot(16,1,430);p.a=a;p.auto=s.d.auto*s.rate/(1+Math.min(.7,RPG.attrib().speed/100));}
+  const near=s.k==='bow'?gunTarget():s.en.reduce((a,e)=>a&&gap(p,e)>=gap(p,a)?a:e,null);
+  if(s.k==='bow'&&near){
+   // Aim once at the target's current position (no lead, no tracking afterwards), then apply movement spread.
+   const base=angle(p,near),aim=base+(s.aimRng()*2-1)*gunSpread(base);
+   shot(16,1,GUN_RANGE,0,aim);p.auto=s.d.auto*s.rate/(1+Math.min(.7,RPG.attrib().speed/100));
+  }
   else if(s.k!=='bow'&&gap(p,near)<(s.k==='great'?78:63)){const a=p.a;if(!(dx||dy)&&p.guard<=0)p.a=angle(p,near);cut(s.k==='great'?76:61,s.k==='great'?1.33:1.12,s.k==='great'?26:21);if(p.guard>0)p.a=a;p.auto=s.d.auto*s.rate/(1+Math.min(.7,RPG.attrib().speed/100));}
  }
- for(const q of s.shots){
-  const bx=q.x,by=q.y;q.x+=Math.cos(q.a)*q.v*dt;q.y+=Math.sin(q.a)*q.v*dt;q.left-=q.v*dt;
-  if(wallBetween(bx,by,q.x,q.y)){q.left=0;continue;}
-  const mx=(q.x+bx)/2,my=(q.y+by)/2;
-  for(const e of s.en)if(q.pierce>0&&!q.hit.has(e)&&e.hp>0&&Math.hypot(e.x-mx,e.y-my)<e.r+10&&!wallBetween(mx,my,e.x,e.y)){q.hit.add(e);q.pierce--;hit(e,q.power,q.slow);audio.thud(false,true);if(q.power>20)wave(e.x,e.y,q.a,14,pi,'#fff7bb');}
- }
- s.shots=s.shots.filter(q=>q.left>0&&q.pierce>0);
+ stepShots(dt);
  for(let i=0;i<s.en.length;i++){
   const e=s.en[i];if(e.hp<=0)continue;
   e.hit=Math.max(0,e.hit-dt);e.atk=Math.max(0,e.atk-dt);e.slow=Math.max(0,e.slow-dt);
@@ -471,12 +536,21 @@ function actor(base,x,y,w,moving,flip,phase){
 function circle(x,y,r,fill,stroke){g.beginPath();g.arc(x,y,r,0,T);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.stroke()}}
 function cone(x,y,a,r,arc,fill,stroke){g.beginPath();g.moveTo(x,y);g.arc(x,y,r,a-arc,a+arc);g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.stroke()}}
 const reducedFx=matchMedia('(prefers-reduced-motion: reduce)');
+// Fixed 8 ms simulation steps leave a sub-step remainder every frame; draw the hero (and camera) at the
+// interpolated position between the previous and latest step so 60/90/120 Hz screens move evenly.
 function draw(dt){
+ const p=s?.p;let hx,hy;
+ if(p&&mode==='run'&&Math.abs(p.x-p.px)<30&&Math.abs(p.y-p.py)<30){
+  const a=bound(stepDebt/.008,0,1);hx=p.x;hy=p.y;p.x=p.px+(hx-p.px)*a;p.y=p.py+(hy-p.py)*a;
+ }
+ try{paint(dt)}finally{if(hx!==undefined){p.x=hx;p.y=hy;}}
+}
+function paint(dt){
  const {w,h,d}=size;if(!w||!h)return;g.setTransform(d,0,0,d,0,0);g.fillStyle='#10131e';g.fillRect(0,0,w,h);
  const p=s?.p||{x:670,y:510};if(s){const smooth=1-Math.exp(-dt*14);s.camX+=(p.x-s.camX)*smooth;s.camY+=(p.y-s.camY)*smooth;s.wiggle=Math.max(0,s.wiggle-dt);}
  const tremor=!reducedFx.matches&&s?.wiggle>0?Math.sin(s.wiggle*180)*s.wiggle*21:0;const zoom=bound(Math.min(w/580,h/440),.60,1.46),ox=w/2-(s?.camX??p.x)*zoom+tremor,yy=zoom*Depth.squash,oy=h/2-(s?.camY??p.y)*yy;projection={ox,oy,zoom,yy};
  g.translate(ox,oy);g.scale(zoom,yy);g.imageSmoothingEnabled=false;
- const forest=s?.hunt?.id==='chapel'&&Depth.forestReady();
+ const forest=s?.hunt?.id==='chapel'&&Depth.forestReady();if(s)s.forestOn=!!forest;
  g.drawImage(Depth.ground(forest?'forest':s?.hunt?.id),0,0,map.w,map.h);
  if(s){
   if(!forest)Hunt.paint(s.hunt);
@@ -514,19 +588,28 @@ function draw(dt){
    }
    g.globalAlpha=a*.13;cone(f.x,f.y,f.a,f.r,f.arc,f.color);g.globalAlpha=a*.87;g.lineWidth=3;g.beginPath();g.arc(f.x,f.y,f.r*(.74+.26*(1-a)),f.a-f.arc,f.a+f.arc);g.strokeStyle=f.color;g.stroke();g.globalAlpha=1;}
   for(const a of s.sparks){g.globalAlpha=Math.min(1,a.t*6);g.strokeStyle=a.c;g.lineWidth=2.5;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(a.x-a.vx*.055,a.y-a.vy*.055);g.stroke();}g.globalAlpha=1;
-  for(const q of s.shots){if(q.power>20){
-    const len=Math.min(82,q.range-q.left);
-    g.strokeStyle='#ff983999';g.lineWidth=6;
-    if(!reducedFx.matches){
-     g.save();g.translate(q.x,q.y);g.rotate(q.a);g.fillStyle='#fff597';
-     for(let i=12;i<len;i+=18)g.fillRect(-i,-1,9,2);
-     g.restore();
-    }g.beginPath();g.moveTo(q.x,q.y);
-    g.lineTo(q.x-Math.cos(q.a)*len,q.y-Math.sin(q.a)*len);g.stroke();
+  // Every bullet is drawn where it physically is: bright head plus a tail that only covers distance already flown.
+  g.lineCap='round';
+  for(const q of s.shots){
+   const heavy=q.power>20,len=Math.min(heavy?84:32,Math.max(6,q.range-q.left)),ca=Math.cos(q.a),sa=Math.sin(q.a);
+   if(heavy&&!reducedFx.matches){
+    g.save();g.translate(q.x,q.y);g.rotate(q.a);g.fillStyle='#fff597';
+    for(let i=12;i<len;i+=18)g.fillRect(-i,-1,9,2);
+    g.restore();
    }
-   g.strokeStyle=q.power>20?'#ffce87':'#fff0ca';g.lineWidth=q.power>20?4:2;g.beginPath();g.moveTo(q.x,q.y);g.lineTo(q.x-Math.cos(q.a)*16,q.y-Math.sin(q.a)*16);g.stroke();}
+   g.strokeStyle=heavy?'#ff9839aa':'#ffe9a870';g.lineWidth=heavy?6:4;g.beginPath();g.moveTo(q.x-ca*len,q.y-sa*len);g.lineTo(q.x,q.y);g.stroke();
+   g.strokeStyle=heavy?'#ffe7a0':'#fffbe2';g.lineWidth=heavy?2.6:1.8;g.beginPath();g.moveTo(q.x-ca*len*.55,q.y-sa*len*.55);g.lineTo(q.x,q.y);g.stroke();
+   circle(q.x,q.y,heavy?3.4:2.4,'#ffffff');
+  }
+  g.lineCap='butt';
+  // Modest-accuracy cue: while a gunner moves, two faint lines show how wide auto fire can scatter.
+  if(s.k==='bow'&&mode==='run'&&!inCamp()){
+   const tg=gunTarget();
+   if(tg){const a=angle(p,tg),sp=gunSpread(a);if(sp>.02){g.globalAlpha=.3;g.strokeStyle='#fff2a8';g.lineWidth=1.5;for(const o of [-sp,sp]){g.beginPath();g.moveTo(p.x+Math.cos(a+o)*26,p.y+Math.sin(a+o)*26);g.lineTo(p.x+Math.cos(a+o)*190,p.y+Math.sin(a+o)*190);g.stroke();}g.globalAlpha=1;}}
+  }
   if(p.guard>0){g.lineWidth=3;cone(p.x,p.y,p.a,30,s.gear==='guard'?1.71:1.05,'#91ffab61','#b6ffd8');}
-  if(!forest)Depth.shadow(p.x,p.y,15,s.hunt?.id);
+  for(const d of s.dust){const f=d.t/d.dur;g.globalAlpha=f*.42;circle(d.x,d.y,d.r*(1+(1-f)*1.1),'#d3d8e8');}
+  g.globalAlpha=1;Depth.heading(p,s.d.color);
   g.lineWidth=2;if(s.echoShield>s.t)circle(p.x,p.y,23,'#a6e8ff1d','#a6e8ff');if(p.combo>0){
    g.strokeStyle=p.chain?'#fff':'#ffdf72';g.lineWidth=3;g.beginPath();
    g.arc(p.x,p.y+5,23,-pi/2,T*p.combo/.92-pi/2);g.stroke();
@@ -553,7 +636,7 @@ function frame(now){const dt=bound((now-last)/1000,0,.05);last=now;
  requestAnimationFrame(frame);
 }
 function boot(){
- if(typeof Hunt.goal!=='function'||typeof Depth.hero!=='function'||!globalThis.rpgReady)throw Error('Incomplete build: '+BUILD);
+ if(typeof Hunt.goal!=='function'||typeof Depth.hero!=='function'||!globalThis.rpgReady||!globalThis.invReady)throw Error('Incomplete build: '+BUILD);
  Hunt.bind();bindLobby();$('build').textContent=BUILD;$('retry').onclick=()=>location.reload();requestAnimationFrame(frame);
 }
 addEventListener('DOMContentLoaded',()=>{try{boot()}catch(e){$('retry').onclick=()=>location.reload();stopOnError(e);}});

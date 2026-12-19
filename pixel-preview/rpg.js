@@ -167,9 +167,27 @@ function hud(){
    b.classList.toggle('ready',!!id&&cd<=0&&!inCamp());b.classList.toggle('rare',!!SK[id]?.rare);
  }
 }
+// Read-only snapshot for the icon inventory (inv.js). Nothing here mutates the profile.
+function view(){
+ return {slots:SLOTS,names:statsText,pct:[...pct],wear:{...profile.wear},
+  gear:profile.gear.map(i=>({uid:i.uid,group:table[i.type][0],name:table[i.type][1],title:gearTitle(i),rank:i.rank,req:i.req,
+   options:{...i.options},base:i.req>0?1+Math.floor(i.req/5):0,unique:i.unique||null,
+   uniqueText:uniqueInfo[i.unique]?uniqueInfo[i.unique]+' — '+uniqueDesc[i.unique]:'',price:sellValue(i)}))};
+}
+// Camp-only actions. They repeat every safety check, so a stale button can never equip or sell out of camp.
+function wear(slot,uid){
+ const i=profile.gear.find(g=>g.uid===uid);if(!i||!inCamp()||!fits(i,slot)||i.req>Hunt.stat.lv)return false;
+ change(slot,i);return profile.wear[slot]===uid;
+}
+function unwear(slot){if(!inCamp()||!profile.wear[slot])return false;change(slot,null);return !profile.wear[slot];}
+function sell(uid){
+ const i=profile.gear.find(g=>g.uid===uid);
+ if(!i||!inCamp()||Object.values(profile.wear).includes(uid))return false;
+ profile.gear=profile.gear.filter(g=>g.uid!==uid);bag.coins+=sellValue(i);save();saveGear();return true;
+}
 function addTabs(){
  const wrap=$('rpgTabs');wrap.hidden=false;
- const defs=[['무기·판매',()=>showCamp('gear')],['방어구·장신구',gearPage],['스킬·스킬북',spells]];
+ const defs=[['장비 가방',()=>{$('dialog').hidden=true;Inv.open();}],['스킬·스킬북',spells]];
  wrap.replaceChildren(...defs.map(([name,f])=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=f;return b;}));
 }
 const close=()=>{playing();sync()};
@@ -267,7 +285,7 @@ for(let i=0;i<6;i++){
  // Drop only the click synthesized from that touch; keyboard (detail 0) and mouse clicks still fire.
  b.addEventListener('click',e=>{if(e?.detail>0&&skipClick>Date.now()){skipClick=0;return;}skipClick=0;fire(i);});
 }
-return {reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx,compare:compareLines,uniqueText:u=>uniqueInfo[u]?uniqueInfo[u]+' — '+uniqueDesc[u]:''};
+return {view,wear,unwear,sell,spells,reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx,compare:compareLines,uniqueText:u=>uniqueInfo[u]?uniqueInfo[u]+' — '+uniqueDesc[u]:''};
 })();
 
 globalThis.rpgReady=true;

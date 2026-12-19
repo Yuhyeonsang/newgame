@@ -20,6 +20,33 @@ function oval(x,y,rx,ry,color){g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);
 function shadow(x,y,r,light=false){
  oval(x+7,y+5,r*1.55,r*.68,'#0b0c19a8');oval(x,y+3,r*1.04,r*.39,'#070910cb');if(light)oval(x,y+2,r*.75,r*.27,colorFloor(light));
 }
+// Draw-time pose for the hero, derived from the presentation state the game keeps (run blend, lean, footfall,
+// settle, kick). Reduced motion zeroes everything so only the static shadow and heading remain.
+function motion(p){
+ const calm=typeof reducedFx!=='undefined'&&reducedFx.matches;
+ if(calm)return {run:0,settle:0,foot:0,lean:0,ox:0,oy:0,sx:1,sy:1};
+ const run=p.run||0,settle=p.settle>0?p.settle/.2:0,foot=p.foot>0?p.foot/.11:0;
+ const kick=(p.kickT>0?p.kickT/.14:0)*(p.kickS||0),ka=p.kickA||0;
+ return {run,settle,foot,lean:p.lean||0,ox:Math.cos(ka)*kick*4,oy:Math.sin(ka)*kick*4,
+  sx:1+settle*.06+foot*.02-run*.01,sy:1-settle*.07-foot*.03+run*.015};
+}
+// Directional ground shadow: light from the upper left, stretched along the run and squashed on landing.
+function footShadow(p,r,light=false){
+ const m=motion(p),stretch=1+m.run*.2+m.settle*.25;
+ oval(p.x+m.ox*.6+5+m.lean*4,p.y+m.oy*.6+4,r*1.5*stretch,r*.5,'#0b0c19a0');
+ oval(p.x+m.ox*.6+m.lean*1.5,p.y+m.oy*.6+2,r*(1+m.settle*.18+m.foot*.1),r*.36,'#070910d2');
+ if(light)oval(p.x,p.y+2,r*.7,r*.25,colorFloor(light));
+}
+// Chassis-style heading marker on the ground: an eased arc and tip that points where the hero faces.
+function heading(p,color){
+ const a=p.ha??p.a,r=23;
+ g.save();g.translate(p.x,p.y);g.lineCap='round';
+ g.globalAlpha=.5;g.strokeStyle=color;g.lineWidth=2.4;
+ g.beginPath();g.arc(0,0,r,a-.55,a+.55);g.stroke();
+ g.globalAlpha=.72;g.fillStyle=color;g.beginPath();
+ g.moveTo(Math.cos(a)*(r+6),Math.sin(a)*(r+6));g.lineTo(Math.cos(a+.17)*(r-2),Math.sin(a+.17)*(r-2));g.lineTo(Math.cos(a-.17)*(r-2),Math.sin(a-.17)*(r-2));g.closePath();g.fill();
+ g.restore();
+}
 function colorFloor(k){return k==='mine'?'#b07b402c':'#78a5e62c';}
 function block(x,y,w,h,tint){
  let rise=h>60?24:33;const c=tint==='mine';
@@ -195,8 +222,11 @@ function pixel(unit,a,kit){
  const img=forest[body+(moving?'_walk_':'_idle_')+dir];
  const frame=moving?Math.floor(kit?unit.walk:s.t*9)%count:0;
  const scale=kit?1.25:type==='boss'?2:type==='elite'?1.5:type==='fast'?.85:1;
- oval(x,y,8*scale,4*scale,'#35182985');
- g.save();g.translate(x,y);g.scale(side&&Math.cos(a)<0?-scale:scale,scale/squash);
+ const mo=kit?motion(unit):null;
+ if(kit)footShadow(unit,7*scale);else oval(x,y,8*scale,4*scale,'#35182985');
+ g.save();g.translate(x+(mo?mo.ox:0),y+(mo?mo.oy:0));
+ if(mo)g.transform(1,0,-mo.lean*.05,1,0,0);
+ g.scale((side&&Math.cos(a)<0?-scale:scale)*(mo?mo.sx:1),scale/squash*(mo?mo.sy:1));
  g.drawImage(img,frame*w,0,w,h,-Math.floor(w/2),-feet,w,h);
  if(kit){
   outfit(g,unit,kit,dir,frame,s.equipped?.id);
@@ -269,8 +299,9 @@ function hero(p,k){
  const m=playerLooks[k],face=Math.cos(p.a)<-.12?-1:1,back=Math.sin(p.a)<-.54;
  const step=p.moving?Math.sin(p.walk):0,bob=p.moving?Math.abs(step)*3.9:Math.sin(performance.now()*.004)*.65;
  const dash=p.dash>0||p.evade>0, strike=Math.min(1,(p.pose||0)/.17);
- shadow(p.x,p.y,19,true);
- g.save();g.translate(p.x,p.y);g.scale(face*1.12,1.12/squash);g.translate(dash?6:0,-bob);
+ const mo=motion(p);
+ footShadow(p,19,true);
+ g.save();g.translate(p.x+mo.ox,p.y+mo.oy);g.transform(1,0,-mo.lean*.05,1,0,0);g.scale(face*1.12*mo.sx,1.12/squash*mo.sy);g.translate(dash?6:0,-bob);
  const ink='#101829',flesh=k==='bow'?'#d9a47d':'#edb494', hit=p.iframe>0&&Math.floor(performance.now()/62)%2===0;
  if(hit)g.globalAlpha=.65;
  const rear=step*7,front=-step*7;
@@ -389,5 +420,5 @@ function portrait(canvas,k,id,ready){
  }
  if(img.complete)draw();else img.addEventListener('load',draw,{once:true});
 }
-return {portrait,squash,shadow,rig,block,ground,hero,forestReady,pixel};
+return {portrait,squash,shadow,footShadow,heading,motion,rig,block,ground,hero,forestReady,pixel};
 })();

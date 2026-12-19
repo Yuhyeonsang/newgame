@@ -1,0 +1,5 @@
+DungeonTileset II v1.7 by 0x72 (Robert Norenberg) — CC0 1.0 Universal
+Author: https://0x72.itch.io/dungeontileset-ii
+License: https://creativecommons.org/publicdomain/zero/1.0/
+PNG source mirror: https://github.com/marceloferreira357/bun-crawler-client/tree/main/public/sprites/0x72_DungeonTilesetII_v1.7
+Only the selected, unmodified pixel sprites are included.

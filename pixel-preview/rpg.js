@@ -131,7 +131,7 @@ function fire(i){
  const sk=SK[id];if(!sk||s.skillCD[id]>0)return false;
  s.skillCD[id]=shorter(sk.cd);const c=s.d.color,k=s.k;
  switch(id){
- case 'step':p.evade=.14;wave(p.x,p.y,p.a,34,1.1,'#b9e9ff');break;
+ case 'step':p.evade=k==='bow'?.09:.14;wave(p.x,p.y,p.a,34,1.1,'#b9e9ff');break;
  case 'focus':p.hp=Math.min(p.max,p.hp+Math.ceil(p.max*.11));wave(p.x,p.y,p.a,48,pi,'#98edc0');break;
  case 'mark':crowd(121,pi,0,2.8);wave(p.x,p.y,p.a,121,pi,'#ceb0ef');break;
  case 'g_edge':cut(118,1.78,36);break;

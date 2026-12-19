@@ -28,12 +28,15 @@ const branches={
 };
 const SK=Object.fromEntries([...common,...Object.values(branches).flat()].map(x=>[x.id,x]));
 const key='newgame.rift.gear-spells.v2';
-const read=()=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}};
+const read=()=>{try{return JSON.parse(RiftStore.getItem(key)||'null')}catch{return null}};
 const valid=(a)=>a&&typeof a==='object'&&!Array.isArray(a);
-const raw=read();
+
 const owns=(a,k)=>Object.hasOwn(a,k);
 const safeVal=(n,max)=>Number.isInteger(n)&&n>0&&n<=max;
-let profile={gear:[],wear:{},books:{},learn:{},slots:{}};
+let profile;
+function reload(){
+const raw=read();
+profile={gear:[],wear:{},books:{},learn:{},slots:{}};
 if(valid(raw)){
  if(Array.isArray(raw.gear))profile.gear=raw.gear.flatMap(i=>{
    if(!valid(i)||typeof i.uid!=='string'||i.uid.length>=70||!Number.isInteger(i.type)||i.type<0||i.type>=table.length)return [];
@@ -50,7 +53,9 @@ if(valid(raw)){
   const b=branch.find(i=>i.rare).id;if(safeVal(raw.books?.[b],99))profile.books[b]=raw.books[b];
  }
 }
-const save=()=>{try{localStorage.setItem(key,JSON.stringify(profile))}catch{}};
+}
+reload();
+const save=()=>{try{RiftStore.setItem(key,JSON.stringify(profile))}catch{}};
 const ownsHere=(id)=>id==='weapon'||(profile.learn[s.k]||[]).includes(id);
 function fits(i,slot){const type=table[i.type][0];return type==='ring'?slot==='ring1'||slot==='ring2':type===slot;}
 function equippedAt(slot){return profile.gear.find(i=>i.uid===profile.wear[slot])||null;}
@@ -217,7 +222,7 @@ function drawLoot(){
  for(const d of s.rpgDrops){g.lineWidth=2;circle(d.x,d.y,13,d.book?'#8b55d067':Hunt.rarity[d.gear.rank].color+'40',d.book?'#e7a7ff':Hunt.rarity[d.gear.rank].color);g.fillStyle=d.book?'#f3b6ff':Hunt.rarity[d.gear.rank].color;g.fillRect(d.x-6,d.y-7,12,12);g.fillStyle='#253149';g.fillRect(d.x+1,d.y-5,2,8);}
 }
 for(let i=0;i<6;i++)$('slot'+(i+1)).addEventListener('click',()=>fire(i));
-return {equippedAt,attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx};
+return {reload,equippedAt,attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx};
 })();
 
 globalThis.rpgReady=true;

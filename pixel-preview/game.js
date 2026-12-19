@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), cv=$('arena'),g=cv.getContext('2d'),pi=Math.PI,T=2*pi;
-const BUILD="rift-lobby12";
+const BUILD="rift-login13";
 async function checkPreviewBuild(){
  if(typeof location==='undefined')return;
  const page=new URL(location.href);
@@ -86,18 +86,24 @@ const items={
 };
 const model=Object.fromEntries(Object.entries(items).flatMap(([k,arr])=>arr.map(v=>[v.id,{...v,k}])));
 const bagKey='newgame.rift.alpha.gear.v1';
-let bag={list:[],eq:{},coins:0};
+let bag,best;
 const camp={x:670,y:604,r:62};
 const inCamp=()=>!!s&&Math.hypot(s.p.x-camp.x,s.p.y-camp.y)<=camp.r;
+function reloadGear(){
+ bag={list:[],eq:{},coins:0};
+ best={};
+ try{best=JSON.parse(RiftStore.getItem('newgame.rift.alpha.best')||'{}')||{}}catch{}
 try {
- const raw=JSON.parse(localStorage.getItem(bagKey)||'null');
+ const raw=JSON.parse(RiftStore.getItem(bagKey)||'null');
  if(Number.isSafeInteger(raw?.coins)&&raw.coins>=0)bag.coins=raw.coins;
  if(Array.isArray(raw?.list)){
    bag.list=raw.list.filter(i=>typeof i?.uid==='string'&&Object.hasOwn(model,i.id)&&Number.isInteger(i.power)&&i.power>=model[i.id].atk[0]&&i.power<=model[i.id].atk[1]&&Number.isInteger(i.life)&&i.life>=model[i.id].hp[0]&&i.life<=model[i.id].hp[1]&&(i.rank==null||(Number.isInteger(i.req)&&i.req>=1&&i.req<=99&&Hunt.validOptions(i.options,i.rank)))).slice(0,40);
    for(const k of Object.keys(items))if(bag.list.some(i=>i.uid===raw.eq?.[k]&&model[i.id].k===k))bag.eq[k]=raw.eq[k];
  }
 }catch{}
-function saveGear(){try{localStorage.setItem(bagKey,JSON.stringify(bag))}catch{}}
+}
+reloadGear();
+function saveGear(){try{RiftStore.setItem(bagKey,JSON.stringify(bag))}catch{}}
 function equipped(){return s?.equipped||null;}
 function refreshGear(){
  const p=s.p, next=bag.list.find(i=>i.uid===bag.eq[s.k]&&(i.req||1)<=Hunt.stat.lv)||null;
@@ -146,7 +152,6 @@ function showCamp(page){
   [...nav,...rows]);if(globalThis.rpgReady)RPG.addTabs();
 }
 let s=null, selected='great', size={w:0,h:0,d:1}, keys=new Set(), stick=null, point=null, projection=null, last=performance.now(), mode='home', lastFocus=null;
-let best={};try{best=JSON.parse(localStorage.getItem('newgame.rift.alpha.best')||'{}')||{}}catch{}
 const held=(...a)=>a.some(k=>keys.has(k)), bound=(n,a,b)=>Math.min(b,Math.max(a,n));
 const norm=(x,y)=>{const d=Math.hypot(x,y);return d>1e-7?[x/d,y/d]:[0,0]};
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -165,12 +170,11 @@ document.querySelectorAll('[data-kit]').forEach(n=>n.onclick=()=>{choose(n.datas
 function playing(){stepDebt=0;mode='run';$('dialog').hidden=true;last=performance.now();keys.clear();stick=null;point=null;cv.focus({preventScroll:true});}
 function start(dur){audio.unlock();s=init(selected,dur);refreshGear();uiTime=0;$('home').hidden=true;$('skillbar').hidden=false;$('hud').hidden=$('controls').hidden=$('keys').hidden=false;playing();notice(dur===60?'연습: 정예는 18초에 등장':Hunt.inspect(s.hunt)+' · 먼저 무리를 처치하세요');sync();}
 $('start').onclick=()=>start(300);$('drill').onclick=()=>start(60);
-// Only guest sessions are available. A provider can return an authenticated account later.
-const accounts={
- google:null,current:null,
- enter(account){this.current=account;showLobby('jobs')},
- async logout(){if(this.current?.provider==='google')await this.google.signOut();this.current=null;showLobby('entry')}
-};
+const accounts=RiftStore;
+function switchPlayer(page){
+ Hunt.reload();reloadGear();RPG.reload();
+ home();showLobby(page);
+}
 const screens=['entry','jobs','modes','soloMenu'];
 function showLobby(page){
  for(const id of screens)$(id).hidden=id!==page;
@@ -180,15 +184,7 @@ function showLobby(page){
  focusEl(page==='jobs'?document.querySelectorAll('[data-kit]')[0]||$('back'):$(page==='entry'?'guest':page==='modes'?'solo':'start'));
 }
 function bindLobby(){
- $('guest').onclick=()=>accounts.enter({provider:'guest'});
- if(accounts.google){
-  $('google').disabled=false;
-  $('google').textContent='Google 로그인';
-  $('google').onclick=async()=>{
-   const account=await accounts.google.signIn();
-   if(account)accounts.enter({provider:'google',account});
-  };
- }
+ accounts.bind(switchPlayer);
  $('solo').onclick=()=>showLobby('soloMenu');
  $('logout').onclick=()=>accounts.logout();
  showLobby('entry');
@@ -306,7 +302,7 @@ function level(){
 function end(win){
  mode='ended';s.win=win;
  if(win)Hunt.clear(s.hunt);const label=(s.hunt?s.hunt.id+'-'+s.hunt.diff:String(s.dur))+'-'+s.k, old=Number(best[label]||0);
- if(s.kills>old){best[label]=s.kills;try{localStorage.setItem('newgame.rift.alpha.best',JSON.stringify(best))}catch{}}
+ if(s.kills>old){best[label]=s.kills;try{RiftStore.setItem('newgame.rift.alpha.best',JSON.stringify(best))}catch{}}
  prompt('전투 기록',win?'균열 봉인 성공':'쓰러졌습니다',Hunt.inspect(s.hunt)+' · 캐릭터 Lv.'+Hunt.stat.lv+' · '+(s.hunt?.reward?s.hunt.reward+' 드랍! · ':'')+s.d.name+' · 처치 '+s.kills+' · 레벨 '+s.lv+' · '+(s.gearName||'장비 미획득')+(s.k==='great'?' · 연계 '+s.combos+'회':s.k==='shield'?' · 방어 성공 '+s.guardHits+'회':'')+'. 최고 기록 '+Math.max(old,s.kills)+' 처치.',[
  ['같은 사냥터 다시','',()=>start(s.dur)],['다른 무기 선택','',home]]);
 }

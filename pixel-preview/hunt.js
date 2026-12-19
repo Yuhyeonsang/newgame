@@ -9,8 +9,12 @@ const Hunt=(()=>{
  const keys=['power','hp','speed','cdr','armor','move'];
  const db='newgame.rift.hunt.character.v1',owned=(a,k)=>Object.hasOwn(a,k);
  const stat={lv:1,xp:0,clears:{}};
- try{const save=JSON.parse(localStorage.getItem(db)||'null');if(Number.isInteger(save?.lv)&&save.lv>=1&&save.lv<=99){stat.lv=save.lv;stat.xp=Number.isInteger(save.xp)&&save.xp>=0&&save.xp<2000?save.xp:0;for(const id of ['chapel-normal','chapel-hard','mine-normal','mine-hard'])if(Number.isSafeInteger(save.clears?.[id])&&save.clears[id]>=0)stat.clears[id]=save.clears[id];}}catch{}
- function save(){try{localStorage.setItem(db,JSON.stringify(stat));}catch{}}
+ function reload(){
+ Object.assign(stat,{lv:1,xp:0,clears:{}});
+ try{const save=JSON.parse((globalThis.RiftStore||localStorage).getItem(db)||'null');if(Number.isInteger(save?.lv)&&save.lv>=1&&save.lv<=99){stat.lv=save.lv;stat.xp=Number.isInteger(save.xp)&&save.xp>=0&&save.xp<2000?save.xp:0;for(const id of ['chapel-normal','chapel-hard','mine-normal','mine-hard'])if(Number.isSafeInteger(save.clears?.[id])&&save.clears[id]>=0)stat.clears[id]=save.clears[id];}}catch{}
+ }
+ reload();
+ function save(){try{(globalThis.RiftStore||localStorage).setItem(db,JSON.stringify(stat));}catch{}}
  const need=()=>38+(stat.lv-1)*8;let site='chapel',difficulty='normal';
  function menu(){
   for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===site));
@@ -81,5 +85,5 @@ const Hunt=(()=>{
   if(!h)return;for(const [x,y,w,height] of maps[h.id].blocks)Depth.block(x,y,w,height,h.id);
  }
  function hazard(h){if(!h?.zone)return;const z=h.zone,fade=bound(1-(z.at-s.t)/1.14,0,1);g.lineWidth=3;circle(z.x,z.y,z.r,h.id==='mine'?'#ff765547':'#d881ff36',maps[h.id].accent);circle(z.x,z.y,Math.max(3,z.r*fade),null,maps[h.id].accent+'ab');}
- return {maps,modes,rarity,keys,stat,need,menu,bind,entry,goal,clear,addXp,levelFor,rank,roll,validOptions,inspect,progress,step,blocked,paint,hazard};
+ return {reload,maps,modes,rarity,keys,stat,need,menu,bind,entry,goal,clear,addXp,levelFor,rank,roll,validOptions,inspect,progress,step,blocked,paint,hazard};
 })();

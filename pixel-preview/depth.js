@@ -140,6 +140,51 @@ function forestFloor(ctx,W,H){
  }
 }
 
+// Coordinates in the 32px hero sheet, relative to the feet.
+function outfit(p,k,dir,frame){
+ const id=s.equipped?.id, ink='#241d35', steel='#8194b4', edge='#e4f7ff';
+ const box=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+ const trim=k==='great'?'#ff644d':k==='shield'?'#68ebc4':'#ffca58';
+ g.translate(0,frame===1||frame===4?-1:0);
+ if(RPG.equippedAt('body')){
+  box(-8,-10,15,4,ink);box(-5,-9,9,6,ink);
+  box(-7,-10,13,3,steel);box(-4,-8,7,4,steel);
+  box(-7,-10,4,1,edge);box(2,-10,4,1,edge);box(-2,-8,3,3,trim);
+ }
+ if(RPG.equippedAt('head')){
+  box(-6,-22,11,7,ink);box(-8,-18,15,4,ink);
+  box(-5,-21,9,6,steel);box(-7,-17,13,2,edge);
+  box(-2,-23,2,7,edge);box(-3,-26,4,3,trim);box(-6,-25,4,2,trim);
+  box(-7,-14,2,3,steel);if(dir!=='side')box(4,-14,2,3,steel);
+ }
+ if(k==='shield'){
+  const tower=id==='guard', w=tower?11:8,h=tower?16:11;
+  const x=dir==='side'?4:-11,y=-7-Math.floor(h/2);
+  box(x,y,w,h,ink);box(x+1,y+1,w-2,h-2,steel);
+  box(x+2,y+2,w-4,h-4,'#324964');box(x+3,y+3,2,h-6,trim);
+  if(id==='heal'){box(x-1,y+4,10,2,trim);box(x+2,y-2,4,3,edge);}
+ }
+ const active=p.pose>0;
+ g.translate(dir==='side'&&k==='shield'?11:6,-7);
+ if(k==='bow'){
+  g.rotate(dir==='back'?-1.35:dir==='front'?1.13:0);
+  const len=id==='pierce'?19:id==='frost'?15:11;
+  box(active?-5:-3,-3,len+3,5,ink);box(-2,-2,len,2,steel);
+  box(0,1,3,3,trim);box(len-3,-3,3,4,active?edge:trim);
+  if(id==='pierce')box(2,-6,7,3,ink);
+  if(id==='frost')for(let i=4;i<12;i+=3)box(i,-5,2,8,'#78ecff');
+ }else{
+  const len=k==='shield'?10:id?21:15,w=id==='wide'?8:id==='quick'?3:5;
+  g.rotate(active?(dir==='front'?2.1:dir==='back'?.1:1.48):.32);
+  const x=-Math.floor(w/2);
+  box(-1,-2,3,6,ink);box(x,-len,w,len-2,ink);
+  box(x+1,-len+1,w-2,len-3,active?edge:steel);box(x,-len,1,len-3,edge);
+  box(-4,-3,9,2,trim);
+  if(id==='wide')box(-3,-19,3,13,trim);
+  if(id==='quick')for(let i=6;i<20;i+=5)box(1,-i,3,2,'#8beaff');
+ }
+}
+
 function pixel(unit,a,kit){
  const {x,y,type}=unit;
  const body=kit?'hero':type==='fast'||type==='grunt'?'mole':'treant';
@@ -154,9 +199,7 @@ function pixel(unit,a,kit){
  g.save();g.translate(x,y);g.scale(side&&Math.cos(a)<0?-scale:scale,scale/squash);
  g.drawImage(img,frame*w,0,w,h,-Math.floor(w/2),-feet,w,h);
  if(kit){
-  g.fillStyle='#392338';g.fillRect(-7,-10,14,4);
-  g.fillStyle=unit.pose>0?'#fffbd1':kit==='great'?'#ff654a':kit==='shield'?'#65eaff':'#fbd354';
-  g.fillRect(-6,-10,12,3);g.fillRect(-9,-9,4,2);
+  outfit(unit,kit,dir,frame);
  }else if(unit.wind>0||unit.hit>0){
   g.fillStyle=unit.wind>0?'#ff382e':'#fff';
   g.fillRect(-2,-feet-4,4,5);g.fillRect(-2,-feet+2,4,2);

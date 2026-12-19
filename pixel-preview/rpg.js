@@ -154,7 +154,9 @@ function hud(){
    const b=$('slot'+(i+1)),id=q[i],p=s.p;
    const cd=id==='weapon'?(p.combo>0?0:p.cd):(s.skillCD[id]||0);
    const name=id==='weapon'?(p.combo>0?(model[s.gear]?.finish||'회전 베기'):skillName(id)):skillName(id);
-   b.querySelector('strong').textContent=id?(SK[id]?.icon||'✷'):'·';
+   const chain=id==='weapon'&&p.combo>0;
+   b.classList.toggle('chain',chain);
+   b.querySelector('strong').textContent=chain?(p.chain?'예약':p.combo.toFixed(1)):id?(SK[id]?.icon||'✷'):'·';
    b.querySelector('small').textContent=id?(cd>0?cd.toFixed(1)+'초':name):'빈 칸';
    b.disabled=!id||inCamp();b.setAttribute('aria-label',(i+1)+'번 '+name+(cd>0?' '+cd.toFixed(1)+'초':''));
    b.classList.toggle('ready',!!id&&cd<=0&&!inCamp());b.classList.toggle('rare',!!SK[id]?.rare);
@@ -215,7 +217,7 @@ function drawLoot(){
  for(const d of s.rpgDrops){g.lineWidth=2;circle(d.x,d.y,13,d.book?'#8b55d067':Hunt.rarity[d.gear.rank].color+'40',d.book?'#e7a7ff':Hunt.rarity[d.gear.rank].color);g.fillStyle=d.book?'#f3b6ff':Hunt.rarity[d.gear.rank].color;g.fillRect(d.x-6,d.y-7,12,12);g.fillStyle='#253149';g.fillRect(d.x+1,d.y-5,2,8);}
 }
 for(let i=0;i<6;i++)$('slot'+(i+1)).addEventListener('click',()=>fire(i));
-return {attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx};
+return {equippedAt,attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx};
 })();
 
 globalThis.rpgReady=true;

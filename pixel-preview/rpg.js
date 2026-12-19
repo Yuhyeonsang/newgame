@@ -187,16 +187,55 @@ function chooseWear(slot){
  if(i)rows.push(['장착 해제','',()=>{change(slot,null);chooseWear(slot)}]);
  for(const g of profile.gear.filter(g=>fits(g,slot))){
   const other=Object.keys(SLOTS).find(k=>profile.wear[k]===g.uid);
-  rows.push([gearTitle(g)+(other?' · '+SLOTS[other]+' 장착 중':''),gearDescription(g)+(g.req>Hunt.stat.lv?' · 아직 장착 불가':''),()=>{if(g.req>Hunt.stat.lv){notice('캐릭터 레벨 '+g.req+'부터 장착');return;}change(slot,g);chooseWear(slot)}]);
+  const state=other===slot?'장착 중':other?SLOTS[other]+' 장착 중':g.req>Hunt.stat.lv?'Lv.'+g.req+' 필요':'가방';
+  // first tap only opens the compare sheet; nothing is equipped or sold here
+  rows.push([gearTitle(g)+' · '+state,gearDescription(g),()=>comparePage(slot,g)]);
  }
- prompt('안전지대',SLOTS[slot]+' 장착',rows.length===1?'이 부위의 장비가 아직 없어요.':'같은 반지는 두 칸에 중복 장착할 수 없어요.',rows);addTabs();
+ prompt('안전지대',SLOTS[slot]+' · 장착 중 / 가방',rows.length===1?'이 부위의 장비가 아직 없어요.':'장비를 누르면 현재 장착과 비교해요. 같은 반지는 두 칸에 중복 장착할 수 없어요.',rows);addTabs();
+}
+// same-stat rows: flat values and % values stay in separate groups; no total score
+function compareLines(cur,pick){
+ const line=(k)=>{const a=cur?.options[k]||0,b=pick.options[k]||0,u=pct.has(k)?'%':'';
+  if(a===b)return a?statsText[k]+' '+a+u+' 변화 없음':null;
+  const d=b-a;return statsText[k]+' '+a+u+' → '+b+u+' ('+(d>0?'+':'')+d+u+')';};
+ const ks=Object.keys(statsText),flat=ks.filter(k=>!pct.has(k)),per=ks.filter(k=>pct.has(k));
+ const red=i=>i&&i.req>0?1+Math.floor(i.req/5):0,ra=red(cur),rb=red(pick);
+ const out=[...flat.map(line).filter(Boolean),...per.map(line).filter(Boolean)];
+ if(ra||rb)out.push('기본 피해 감소 '+ra+'% → '+rb+'%'+(ra===rb?' 변화 없음':' ('+(rb>ra?'+':'')+(rb-ra)+'%)'));
+ return out;
+}
+function uniqueLine(i){return i?.unique?'고유: '+uniqueInfo[i.unique]+' — '+uniqueDesc[i.unique]:'고유 효과 없음';}
+function comparePage(slot,g){
+ if(!inCamp())return;const cur=equippedAt(slot);
+ const worn=Object.keys(SLOTS).find(k=>profile.wear[k]===g.uid),here=cur?.uid===g.uid;
+ const level=g.req>Hunt.stat.lv,fit=fits(g,slot);
+ const lines=here?['이미 이 부위에 장착 중이에요.']:compareLines(cur,g);
+ const text=['현재 장착: '+(cur?gearTitle(cur):'비어 있음'),'선택 장비: '+gearTitle(g)+' · '+SLOTS[slot]+' · '+(g.req?'착용 Lv.'+g.req:'레벨 제한 없음'),
+  ...lines,'— 고유 효과 —','현재: '+uniqueLine(cur),'선택: '+uniqueLine(g)].join('\n');
+ const rows=[['비교 닫기','',()=>chooseWear(slot)]];
+ if(!here){
+  if(!fit)rows.push(['장착 불가 · 부위가 맞지 않아요','',()=>{}]);
+  else if(level)rows.push(['장착 불가 · 캐릭터 Lv.'+g.req+' 필요','현재 Lv.'+Hunt.stat.lv,()=>notice('캐릭터 레벨 '+g.req+'부터 장착')]);
+  else rows.push(['이 장비 장착',worn?SLOTS[worn]+'에서 옮겨 와요':'',()=>{change(slot,g);chooseWear(slot)}]);
+  if(!worn)rows.push(['판매…','다음 화면에서 한 번 더 확인해요',()=>confirmSell(slot,g)]);
+ }
+ prompt('안전지대 · 장비 비교',SLOTS[slot],text,rows);addTabs();
+}
+function sellValue(g){return 5+Object.values(g.options).reduce((a,b)=>a+b,0);}
+function confirmSell(slot,g){
+ if(!inCamp())return;
+ prompt('판매 확인',gearTitle(g),sellValue(g)+'G에 팔면 되돌릴 수 없어요.',[
+  ['취소','',()=>slot?comparePage(slot,g):sellPage()],
+  ['정말 판매 · '+sellValue(g)+'G','',()=>{
+   const back=()=>slot?chooseWear(slot):sellPage();
+   if(!inCamp()||Object.values(profile.wear).includes(g.uid)||!profile.gear.some(i=>i.uid===g.uid))return back();
+   profile.gear=profile.gear.filter(i=>i.uid!==g.uid);bag.coins+=sellValue(g);save();saveGear();back();}]]);addTabs();
 }
 function sellPage(){
  if(!inCamp())return;
  const rows=[['부위 목록으로','',gearPage]];
  for(const g of profile.gear.filter(g=>!Object.values(profile.wear).includes(g.uid))){
-  const value=5+Object.values(g.options).reduce((a,b)=>a+b,0);
-  rows.push(['판매 · '+gearTitle(g)+' '+value+'G',gearDescription(g),()=>{if(!inCamp()||Object.values(profile.wear).includes(g.uid)||!profile.gear.some(i=>i.uid===g.uid))return;profile.gear=profile.gear.filter(i=>i.uid!==g.uid);bag.coins+=value;save();saveGear();sellPage();}]);
+  rows.push(['판매 · '+gearTitle(g)+' '+sellValue(g)+'G',gearDescription(g),()=>confirmSell(null,g)]);
  }
  prompt('안전지대 · '+bag.coins+'G','방어구 상인',rows.length===1?'지금 팔 수 있는 방어구가 없어요.':'미장착 장비를 팝니다.',rows);addTabs();
 }
@@ -221,8 +260,14 @@ function chooseSkill(i){
 function drawLoot(){
  for(const d of s.rpgDrops){g.lineWidth=2;circle(d.x,d.y,13,d.book?'#8b55d067':Hunt.rarity[d.gear.rank].color+'40',d.book?'#e7a7ff':Hunt.rarity[d.gear.rank].color);g.fillStyle=d.book?'#f3b6ff':Hunt.rarity[d.gear.rank].color;g.fillRect(d.x-6,d.y-7,12,12);g.fillStyle='#253149';g.fillRect(d.x+1,d.y-5,2,8);}
 }
-for(let i=0;i<6;i++)$('slot'+(i+1)).addEventListener('click',()=>fire(i));
-return {reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx};
+for(let i=0;i<6;i++){
+ const b=$('slot'+(i+1));let skipClick=0;
+ // Touch casts on pointerdown so a second finger works while the joystick finger is down.
+ b.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||b.disabled)return;e.preventDefault();skipClick=Date.now()+800;fire(i);});
+ // Drop only the click synthesized from that touch; keyboard (detail 0) and mouse clicks still fire.
+ b.addEventListener('click',e=>{if(e?.detail>0&&skipClick>Date.now()){skipClick=0;return;}skipClick=0;fire(i);});
+}
+return {reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx,compare:compareLines,uniqueText:u=>uniqueInfo[u]?uniqueInfo[u]+' — '+uniqueDesc[u]:''};
 })();
 
 globalThis.rpgReady=true;

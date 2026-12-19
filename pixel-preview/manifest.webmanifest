@@ -1,0 +1,14 @@
+{
+ "name": "밤의 균열",
+ "short_name": "밤의 균열",
+ "description": "밤의 균열 · newgame 테스트판",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#10131d",
+ "theme_color": "#10131d",
+ "icons": [
+  {"src": "art/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+ ]
+}

@@ -1,6 +1,8 @@
 'use strict';
 const Hunt=(()=>{
  const maps={
+  mist:{name:'안개 숲길',boss:'안개 사냥꾼',elite:'숲의 추적자',loot:'잔향 귀걸이',unique:'echo',type:4,goal:16,accent:'#83efba',hint:'질주하는 망령 · 순환 산책로',blocks:[[450,440,84,140],[806,440,84,140]]},
+  crypt:{name:'폐허 묘지',boss:'묘지의 집행자',elite:'석관 수호자',loot:'불씨 반지',unique:'ember',type:7,goal:18,accent:'#efafff',hint:'골렘 호위대 · 무너진 기둥 사이로 유인',blocks:[[482,302,68,68],[764,352,64,64],[360,500,72,72],[912,480,70,70],[532,670,64,64],[798,736,72,72]]},
   chapel:{name:'폐성당',boss:'낙인의 사제',elite:'방패 정예',loot:'잔향 귀걸이',unique:'echo',type:4,goal:12,accent:'#a9b5fe',shade:'#31346749',hint:'빠른 망령 · 정예의 넓은 파동',blocks:[[365,365,52,156],[920,365,52,156],[365,685,52,132],[920,685,52,132]]},
   mine:{name:'폐광',boss:'용광로 파수꾼',elite:'광산 감시자',loot:'불씨 반지',unique:'ember',type:7,goal:14,accent:'#f3b86e',shade:'#6c38223b',hint:'단단한 골렘 · 바닥의 폭발 예고',blocks:[[269,288,156,46],[878,288,156,46],[269,707,156,46],[878,707,156,46]]}
  };
@@ -11,23 +13,52 @@ const Hunt=(()=>{
  const stat={lv:1,xp:0,clears:{}};
  function reload(){
  Object.assign(stat,{lv:1,xp:0,clears:{}});
- try{const save=JSON.parse((globalThis.RiftStore||localStorage).getItem(db)||'null');if(Number.isInteger(save?.lv)&&save.lv>=1&&save.lv<=99){stat.lv=save.lv;stat.xp=Number.isInteger(save.xp)&&save.xp>=0&&save.xp<2000?save.xp:0;for(const id of ['chapel-normal','chapel-hard','mine-normal','mine-hard'])if(Number.isSafeInteger(save.clears?.[id])&&save.clears[id]>=0)stat.clears[id]=save.clears[id];}}catch{}
+ try{const save=JSON.parse((globalThis.RiftStore||localStorage).getItem(db)||'null');if(Number.isInteger(save?.lv)&&save.lv>=1&&save.lv<=99){stat.lv=save.lv;stat.xp=Number.isInteger(save.xp)&&save.xp>=0&&save.xp<2000?save.xp:0;for(const id of Object.keys(maps).flatMap(site=>Object.keys(modes).map(d=>site+'-'+d)))if(Number.isSafeInteger(save.clears?.[id])&&save.clears[id]>=0)stat.clears[id]=save.clears[id];}}catch{}
  }
  reload();
  function save(){try{(globalThis.RiftStore||localStorage).setItem(db,JSON.stringify(stat));}catch{}}
  const need=()=>38+(stat.lv-1)*8;let site='chapel',difficulty='normal';
+ const regions={sanctum:{name:'성역',sites:['chapel','crypt']},wild:{name:'야생 · 광산',sites:['mist','mine']}};
+ const regionOf=id=>Object.keys(regions).find(r=>regions[r].sites.includes(id));
+ // last choice is a UI preference only: separate local key, never part of the synced hero save
+ const lastKey='newgame.rift.hunt.last.v1';
+ try{const l=JSON.parse(localStorage.getItem(lastKey)||'null');if(owned(maps,l?.site)&&owned(modes,l?.diff)){site=l.site;difficulty=l.diff;}}catch{}
+ function remember(){try{localStorage.setItem(lastKey,JSON.stringify({site,diff:difficulty}));}catch{}}
+ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+ // everything below comes from the live map table and rpg unique table, nothing is invented
+ function detail(id,diff){
+  const m=maps[id],r=rarity[2],cleared=stat.clears[id+'-'+diff]||0,hard=diff==='hard';
+  // RPG is a lexical const (not on globalThis), so probe it with typeof
+  const unique=(typeof RPG!=='undefined'&&RPG?.uniqueText?.(m.unique))||m.loot;
+  const sources=Object.values(maps).filter(o=>o.unique===m.unique).map(o=>o.name).join(' · ');
+  return '<h3>'+esc(m.name)+' · '+modes[diff]+(hard?'':' <small>기본</small>')+'</h3>'
+   +'<span>보스 <b>'+esc(m.boss)+'</b> · 정예 '+esc(m.elite)+'</span>'
+   +'<span>패턴 '+esc(m.hint)+(hard?' · 보스전 중 바닥 장판이 추가됨':'')+'</span>'
+   +'<span><i class="tag" style="color:'+r.color+'">'+r.name+'</i>'+esc(m.loot)+' · 획득처: '+esc(sources)+' 보스 처치 시에만 (보스 외 몬스터는 떨어뜨리지 않음)</span>'
+   +'<small>고유 효과: '+esc(unique)+'</small>'
+   +'<small>'+(hard?'어려움은 보스의 상위 등급 장비 확률이 더 높아요':'보통과 어려움 모두 같은 고유 장비가 나올 수 있어요')+' · 확률은 보장되지 않아요</small>'
+   +'<small>클리어 '+cleared+'회 · 처치 목표 '+(m.goal*3+(hard?12:0))+'마리</small>';
+ }
  function menu(){
-  for(const b of document.querySelectorAll('[data-map]'))b.setAttribute('aria-pressed',String(b.dataset.map===site));
+  const reg=regionOf(site);
+  for(const b of document.querySelectorAll('[data-region]'))b.setAttribute('aria-pressed',String(b.dataset.region===reg));
+  for(const b of document.querySelectorAll('[data-map]')){b.setAttribute('aria-pressed',String(b.dataset.map===site));b.hidden=regionOf(b.dataset.map)!==reg;}
   for(const b of document.querySelectorAll('[data-diff]'))b.setAttribute('aria-pressed',String(b.dataset.diff===difficulty));
-  const m=maps[site];document.getElementById('huntSummary').textContent=m.hint+' · 맵 전용 레어: '+m.loot+' · '+modes[difficulty];
+  const m=maps[site];document.getElementById('huntSummary').textContent=m.hint+' · '+m.boss+' · 레어: '+m.loot+' · '+modes[difficulty];
+  const d=document.getElementById('huntDetail');if(d)d.innerHTML=detail(site,difficulty);
   document.getElementById('character').textContent='캐릭터 Lv.'+stat.lv+' · 경험치 '+stat.xp+'/'+need();
  }
- function bind(){for(const b of document.querySelectorAll('[data-map]'))b.onclick=()=>{site=b.dataset.map;menu()};for(const b of document.querySelectorAll('[data-diff]'))b.onclick=()=>{difficulty=b.dataset.diff;menu()};menu();}
+ function bind(){
+  for(const b of document.querySelectorAll('[data-region]'))b.onclick=()=>{if(regionOf(site)!==b.dataset.region){site=regions[b.dataset.region].sites[0];remember();}menu()};
+  for(const b of document.querySelectorAll('[data-map]'))b.onclick=()=>{site=b.dataset.map;remember();menu()};
+  for(const b of document.querySelectorAll('[data-diff]'))b.onclick=()=>{difficulty=b.dataset.diff;remember();menu()};
+  menu();
+ }
  function entry(dur){return dur===60?null:{id:site,diff:difficulty,phase:'hunt',time:0,zone:null,step:0,eliteDown:false,reward:null};}
- function goal(h){return maps[h.id].goal+(h.diff==='hard'?4:0);}
+ function goal(h){return maps[h.id].goal*3+(h.diff==='hard'?12:0);}
  function addXp(type,h){if(stat.lv>=99)return;
-  const gain={grunt:3,fast:4,tank:6,elite:14,boss:34}[type]||0;
-  if(!h){return;}stat.xp+=gain+(h.diff==='hard'?Math.ceil(gain*.25):0);
+  const gain={grunt:1,fast:1,tank:2,elite:14,boss:34}[type]||0;
+  if(!h){return;}stat.xp+=gain+(h.diff==='hard'&&gain>2?Math.ceil(gain*.25):0);
   while(stat.lv<99&&stat.xp>=need()){stat.xp-=need();stat.lv++;notice('캐릭터 레벨 '+stat.lv+' 달성');}save();
  }
  function clear(h){if(!h)return;const k=h.id+'-'+h.diff;stat.clears[k]=(stat.clears[k]||0)+1;save();menu();}
@@ -82,8 +113,14 @@ const Hunt=(()=>{
    return false;
  }
  function paint(h){
-  if(!h)return;for(const [x,y,w,height] of maps[h.id].blocks)Depth.block(x,y,w,height,h.id);
+  if(!h)return;for(const [x,y,w,height] of maps[h.id].blocks){
+   Depth.block(x,y,w,height,h.id);
+   if(h.id==='crypt'){
+    g.fillStyle='#957899';g.fillRect(x,y-25,w,9);
+    for(let i=0;i<4;i++){g.fillStyle=i%2?'#574363':'#bc9cba';g.fillRect(x+i*15,y-25-i%3*5,13,12);}
+   }
+  }
  }
  function hazard(h){if(!h?.zone)return;const z=h.zone,fade=bound(1-(z.at-s.t)/1.14,0,1);g.lineWidth=3;circle(z.x,z.y,z.r,h.id==='mine'?'#ff765547':'#d881ff36',maps[h.id].accent);circle(z.x,z.y,Math.max(3,z.r*fade),null,maps[h.id].accent+'ab');}
- return {reload,maps,modes,rarity,keys,stat,need,menu,bind,entry,goal,clear,addXp,levelFor,rank,roll,validOptions,inspect,progress,step,blocked,paint,hazard};
+ return {reload,regions,regionOf,detail,maps,modes,rarity,keys,stat,need,menu,bind,entry,goal,clear,addXp,levelFor,rank,roll,validOptions,inspect,progress,step,blocked,paint,hazard};
 })();

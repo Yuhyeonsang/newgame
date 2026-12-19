@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), cv=$('arena'),g=cv.getContext('2d'),pi=Math.PI,T=2*pi;
-const BUILD="rift-depth17";
+const BUILD="rift-chapel18";
 async function checkPreviewBuild(){
  if(typeof location==='undefined')return;
  const page=new URL(location.href);
@@ -634,20 +634,40 @@ function draw(dt){
 }
 // Composite the offscreen three.js hero into the 2D arena. The frame is rendered at on-screen size (zoom*dpr) with a
 // top-down-compatible orthographic camera whose ground squash equals Depth.squash, so feet land exactly on (p.x,p.y).
-function hero3d(p,dpr,ox,oy,zoom,yy){
- const H=globalThis.Hero3D;
- if(!H||typeof H.frame!=='function'||!H.ready(s.k))return false;
+function hero3d(p,dpr,ox,oy,zoom,yy,chapel){
+ const H=globalThis.Hero3D,style=chapel?'chapel':undefined;
+ if(!H||typeof H.frame!=='function'||!H.ready(s.k,style))return false;
  try{
   const f=H.frame({k:s.k,a:s.k==='bow'&&p.pose>0?(p.shotAngle??p.a):(p.ha??p.a),p,zoom,dpr,calm:reducedFx.matches,time:performance.now()/1000,
-   head:!!RPG.equippedAt('head'),body:!!RPG.equippedAt('body'),gear:s.gear});
+   head:!!RPG.equippedAt('head'),body:!!RPG.equippedAt('body'),gear:s.gear,style});
   if(!f)return false;
-  Depth.footShadow(p,19,true);
+  Depth.footShadow(p,chapel?13:19,true);
   const hurt=p.iframe>0&&Math.floor(performance.now()/62)%2===0;
   g.save();
   try{g.setTransform(dpr,0,0,dpr,0,0);if(hurt)g.globalAlpha=.65;g.drawImage(f.canvas,ox+p.x*zoom+f.dx,oy+p.y*yy+f.dy,f.w,f.h);}
   finally{g.restore();}
   return true;
  }catch(e){try{H.fail?.(e)}catch{}return false;}
+}
+// 폐성당 only: draw a non-boss enemy from baked 3D frames (same camera/projection as hero3d). Returns the figure height in
+// world-y units (for the HP bar) or 0 so the caller draws the old sprite instead (no WebGL, boss, bake not ready).
+function mob3d(e,a,dpr,ox,oy,zoom,yy){
+ const H=globalThis.Hero3D;
+ if(e.type==='boss'||!H||typeof H.enemy!=='function')return 0;
+ try{
+  const wind=e.wind>0,f=H.enemy({kind:e.type,a,moving:!wind,wind,phase:s.t*6+e.x*.012,zoom,dpr,calm:reducedFx.matches});
+  if(!f)return 0;
+  const sx=ox+e.x*zoom,sy=oy+e.y*yy;
+  g.save();
+  try{
+   g.setTransform(dpr,0,0,dpr,0,0);
+   if(e.hit>0&&'filter' in g)g.filter='brightness(1.9)';
+   g.drawImage(f.canvas,sx+f.dx,sy+f.dy,f.w,f.h);
+   g.filter='none';
+   if(wind){g.fillStyle='#ff382e';g.font='bold 15px system-ui';g.textAlign='center';g.fillText('!',sx,sy-f.top-4);}
+  }finally{g.restore();}
+  return f.top/yy;
+ }catch(err){return 0;}
 }
 function drawElements(){
  const calm=reducedFx.matches;
@@ -690,7 +710,8 @@ function paint(dt){
  const p=s?.p||{x:670,y:510};if(s){const smooth=1-Math.exp(-dt*14);s.camX+=(p.x-s.camX)*smooth;s.camY+=(p.y-s.camY)*smooth;s.wiggle=Math.max(0,s.wiggle-dt);}
  const tremor=!reducedFx.matches&&s?.wiggle>0?Math.sin(s.wiggle*180)*s.wiggle*21:0;const zoom=bound(Math.min(w/580,h/440),.60,1.46),ox=w/2-(s?.camX??p.x)*zoom+tremor,yy=zoom*Depth.squash,oy=h/2-(s?.camY??p.y)*yy;projection={ox,oy,zoom,yy};
  g.translate(ox,oy);g.scale(zoom,yy);g.imageSmoothingEnabled=false;
- const forest=s?.hunt?.id==='chapel'&&Depth.forestReady();if(s)s.forestOn=!!forest;
+ const chapel=s?.hunt?.id==='chapel',forest=chapel&&Depth.forestReady();if(s)s.forestOn=!!forest;
+ if(chapel){const H=globalThis.Hero3D;H?.beginFrame?.();H?.warm?.({zoom,dpr:d});}
  g.drawImage(Depth.ground(forest?'forest':s?(s.hunt?.id||'drill'):'chapel'),0,0,map.w,map.h);
  if(s){
   if(!forest)Hunt.paint(s.hunt);
@@ -699,13 +720,17 @@ function paint(dt){
   for(const {x,y,item} of s.drops){g.lineWidth=2;const col=Hunt.rarity[item.rank??0].color;circle(x,y,18,col+'35',col);if(!tile('chest_full_open_anim_f0',x-12,y-18,24)){g.fillStyle='#ffdb80';g.fillRect(x-5,y-5,10,10);}}
   for(const e of [...s.en].sort((a,b)=>a.y-b.y)){
    if(e.wind>0){g.lineWidth=2;circle(e.x,e.y,e.type==='boss'?100:e.r+(forest?18:14),'#d55f6b28','#f48087');}
-   if(!forest)Depth.shadow(e.x,e.y,e.r,s.hunt?.id);
    const a=angle(e,p);
    if(e.hit>0)circle(e.x,e.y,e.r+5,'#ffba8b62');
-   if(forest)Depth.pixel(e,a);
-   else Depth.rig(e.x,e.y,e.type,s.t+e.x*.012,e.wind<=0,a,e.hit>0,e.wind>0?.5:0);
-   const barY=e.y-(forest?62:e.r+12);
+   const top=chapel?mob3d(e,a,d,ox,oy,zoom,yy):0; // baked 3D enemy (its own soft shadow is part of the frame)
+   if(!top){
+    if(!forest)Depth.shadow(e.x,e.y,e.r,s.hunt?.id);
+    if(forest)Depth.pixel(e,a);
+    else Depth.rig(e.x,e.y,e.type,s.t+e.x*.012,e.wind<=0,a,e.hit>0,e.wind>0?.5:0);
+   }
+   const barY=top?e.y-top-7:e.y-(forest?62:e.r+12);
    if(e.type==='elite'&&(Math.abs(e.x-p.x)>60||barY<p.y-64||barY>p.y+12)){g.fillStyle='#46374b';g.fillRect(e.x-20,barY,40,4);g.fillStyle='#fcda88';g.fillRect(e.x-20,barY,40*bound(e.hp/e.max,0,1),4);}
+   else if(top&&e.type!=='elite'&&e.hp<e.max){g.fillStyle='#2c2335';g.fillRect(e.x-14,barY,28,3);g.fillStyle='#e58a8a';g.fillRect(e.x-14,barY,28*bound(e.hp/e.max,0,1),3);}
   }
   for(const f of s.fx){const a=f.ttl/f.dur;if(f.spin){
     // Damage resolves immediately across the full disk. Fade its rim under the sweeping edge.
@@ -757,7 +782,7 @@ function paint(dt){
   }
   if(s.healFx>0){const f=1-s.healFx/.4;g.globalAlpha=(1-f)*.8;g.lineWidth=2.5;circle(p.x,p.y,16+f*22,'#7dffa622','#8dffb0');g.globalAlpha=1;}
   // Real 3D hero (hero3d.mjs) on every map; if WebGL or the models are unavailable the previous 2D hero is drawn.
-  if(!hero3d(p,d,ox,oy,zoom,yy)){if(forest)Depth.pixel(p,s.k==='bow'&&p.pose>0?(p.shotAngle??p.a):p.a,s.k);else Depth.hero(p,s.k);}
+  if(!hero3d(p,d,ox,oy,zoom,yy,chapel)){if(forest)Depth.pixel(p,s.k==='bow'&&p.pose>0?(p.shotAngle??p.a):p.a,s.k);else Depth.hero(p,s.k);}
   for(const f of s.float){g.globalAlpha=bound(f.t*3,0,1);g.fillStyle=f.color;g.font='bold 14px system-ui';g.textAlign='center';g.fillText(f.text,f.x,f.y);}
   g.globalAlpha=1;
  }

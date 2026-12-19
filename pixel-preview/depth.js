@@ -157,35 +157,44 @@ function forestReady(){
 function forestFloor(ctx,W,H){
  const random=seed(1219),rect=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);};
  ctx.imageSmoothingEnabled=false;
- rect(0,0,W,H,'#a3952b');
- // Broken stone nave and transept. Only the four original wall footprints block movement.
+ // Muted blue-gray / brown cracked masonry (no yellow): enemy and hero silhouettes must pop against it.
+ rect(0,0,W,H,'#1d1f29');
+ const slab=['#3f4251','#444654','#494a55','#4c4a50','#514c4c'];
+ const crack=(x,y,len,c)=>{ctx.strokeStyle=c;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y);let px=x,py=y;
+  for(let i=0;i<3;i++){px+=(random()-.35)*len/3;py+=(random()-.2)*len/3;ctx.lineTo(px,py);}ctx.stroke();};
+ // Broken stone nave and transept. Only the original and appended wall footprints block movement.
  for(let y=0;y<H;y+=24)for(let x=0;x<W;x+=24){
   // nave + transept cross, plus the east cloister walk (y 530..690) and south court (x 590..1060) that the larger map adds
   const cx=x+12,cy=y+12,edge=Math.min(Math.abs(cx-670)-85,Math.abs(cy-510)-60,
    Math.max(Math.abs(cx-1180)-510,Math.abs(cy-610)-80),Math.max(Math.abs(cx-825)-235,Math.abs(cy-880)-380));
   if(edge<random()*52-22&&random()>.09){
-   rect(x,y,24,24,'#776044');
-   rect(x,y,23,21,random()<.5?'#b18b62':'#be996d');
-   rect(x,y,22,2,'#d5b480');
-  }else if(random()<.29){
-   ctx.drawImage(forest.tileset,random()<.5?352:384,112,16,16,x,y,24,24);
+   rect(x,y,24,24,'#2a2c37');                                  // grout
+   rect(x+1,y+1,22,22,slab[Math.floor(random()*slab.length)]);
+   rect(x+1,y+1,22,1,'#5a5c6a');rect(x+1,y+1,1,22,'#4f5160'); // lit edge toward the key light
+   if(random()<.16)crack(x+3+random()*14,y+3,16,'#20212b');
+  }else if(random()<.2){
+   rect(x+6,y+8,5,3,'#2c2d38');rect(x+12,y+13,3,3,'#363846'); // rubble
   }
  }
- for(let x=-16;x<W;x+=56)for(const y of [-52,H-32])
-  ctx.drawImage(random()<.5?forest.tree_pink:forest.tree_orange,x,y);
- for(let y=0;y<H;y+=54)for(const x of [-46,W-22])ctx.drawImage(forest.tree_pink,x,y);
+ // lamplight pools (warm) and one cool shaft from the clerestory, painted over the floor but under the pillars
+ const pool=(x,y,r,rgb,a)=>{const gr=ctx.createRadialGradient(x,y,2,x,y,r);gr.addColorStop(0,'rgba('+rgb+','+a+')');gr.addColorStop(.55,'rgba('+rgb+','+a*.4+')');gr.addColorStop(1,'rgba('+rgb+',0)');ctx.fillStyle=gr;ctx.fillRect(x-r,y-r,r*2,r*2);};
+ for(const [x,y,r] of [[560,450,150],[790,450,150],[640,830,170],[1060,610,150],[300,610,130],[870,990,150]])pool(x,y,r,'224,160,98',.2);
+ pool(670,330,210,'124,143,184',.12);
+ for(const [x,y] of [[560,450],[790,450],[640,830],[1060,610],[300,610],[870,990]]){rect(x-4,y,2,2,'#f0c27a');rect(x+1,y-2,2,3,'#f0c27a');rect(x+4,y+2,2,2,'#e0a862');}
+ // edge walls: dark masonry band around the map instead of trees
+ const band=(x,y,w,h)=>{rect(x,y,w,h,'#23252f');for(let j=0;j<h;j+=12)for(let i=(j/12%2)*14;i<w;i+=28)rect(x+i,y+j,26,1,'#2f313d');};
+ band(0,0,W,30);band(0,H-30,W,30);band(0,0,30,H);band(W-30,0,30,H);
+ rect(0,30,W,3,'#0f1018');
+ // blocks: stone pillars/walls, courses of masonry with a lit top edge and a dark base shadow
  for(const [x,y,w,h] of Hunt.maps.chapel.blocks){
-  rect(x,y,w,h,'#402638');
-  for(let j=0;j<h-4;j+=24){
-   const height=Math.min(24,h-j-2);
-   ctx.drawImage(forest.tileset,96,112,48,16,x+2,y+j+1,w-4,height);
-   rect(x+2,y+j+1,w-4,3,'#cf9659');
+  rect(x+5,y+6,w,h,'#12131a99');                               // short soft contact shadow
+  rect(x,y,w,h,'#33353f');
+  for(let j=0;j<h;j+=18){
+   rect(x,y+j,w,1,'#23242d');
+   for(let i=((j/18|0)%2)*9;i<w;i+=22)rect(x+i,y+j,1,Math.min(18,h-j),'#23242d');
   }
-  ctx.drawImage(x<670?forest.tree_orange:forest.tree_pink,x-8,y-48);
-  ctx.drawImage(forest.bush,x+20,y+h-26);
-  const cx=x+w/2,cy=y+h/2;
-  rect(cx-5,cy-19,10,40,'#462535');rect(cx-15,cy-9,30,10,'#462535');
-  rect(cx-3,cy-17,6,36,'#ffda8c');rect(cx-13,cy-7,26,6,'#ffda8c');
+  rect(x,y,w,3,'#6a6d7c');rect(x,y,2,h,'#555867');rect(x+w-3,y,3,h,'#272832');
+  if(w>=40&&h>=40){rect(x+w/2-1,y+h*.3,2,h*.3,'#2a2b35');rect(x+w/2-6,y+h*.4,12,2,'#2a2b35');} // carved cross, muted
  }
 }
 

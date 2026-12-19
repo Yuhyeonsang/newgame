@@ -35,8 +35,15 @@ const owns=(a,k)=>Object.hasOwn(a,k);
 const safeVal=(n,max)=>Number.isInteger(n)&&n>0&&n<=max;
 let profile={gear:[],wear:{},books:{},learn:{},slots:{}};
 if(valid(raw)){
- if(Array.isArray(raw.gear))profile.gear=raw.gear.filter(i=>valid(i)&&typeof i.uid==='string'&&i.uid.length<70&&Number.isInteger(i.type)&&i.type>=0&&i.type<table.length&&valid(i.options)&&Object.entries(i.options).length>=1&&Object.entries(i.options).length<=2&&Object.entries(i.options).every(([k,v])=>[table[i.type][2],table[i.type][3]].includes(k)&&safeVal(v,k==='hp'?25:15))).slice(0,100);
- for(const [slot,uid] of Object.entries(raw.wear||{}))if(owns(SLOTS,slot)&&profile.gear.some(i=>i.uid===uid&&fits(i,slot))&&!Object.values(profile.wear).includes(uid))profile.wear[slot]=uid;
+ if(Array.isArray(raw.gear))profile.gear=raw.gear.flatMap(i=>{
+   if(!valid(i)||typeof i.uid!=='string'||i.uid.length>=70||!Number.isInteger(i.type)||i.type<0||i.type>=table.length)return [];
+   const rank=Number.isInteger(i.rank)?i.rank:Object.keys(i.options||{}).length-1;
+   if(!Hunt.validOptions(i.options,rank))return [];
+   const req=i.type>=4?0:Number.isInteger(i.req)&&i.req>=1&&i.req<=99?i.req:1;
+   const u=rank===2&&((i.type===4&&i.unique==='echo')||(i.type===7&&i.unique==='ember'))?i.unique:null;
+   return [{...i,rank,req,unique:u}];
+ }).slice(0,100);
+ for(const [slot,uid] of Object.entries(raw.wear||{}))if(owns(SLOTS,slot)&&profile.gear.some(i=>i.uid===uid&&fits(i,slot)&&i.req<=Hunt.stat.lv)&&!Object.values(profile.wear).includes(uid))profile.wear[slot]=uid;
  for(const k of Object.keys(branches)){
   const branch=branches[k],ids=new Set([...common,...branch].map(x=>x.id));profile.learn[k]=Array.isArray(raw.learn?.[k])?[...new Set(raw.learn[k].filter(i=>ids.has(i)))]:[];
   const rr=raw.slots?.[k];if(Array.isArray(rr))profile.slots[k]=Array.from({length:6},(_,i)=>rr[i]==='weapon'||profile.learn[k].includes(rr[i])?rr[i]:null).map((x,i,a)=>x&&a.indexOf(x)!==i?null:x);
@@ -47,11 +54,11 @@ const save=()=>{try{localStorage.setItem(key,JSON.stringify(profile))}catch{}};
 const ownsHere=(id)=>id==='weapon'||(profile.learn[s.k]||[]).includes(id);
 function fits(i,slot){const type=table[i.type][0];return type==='ring'?slot==='ring1'||slot==='ring2':type===slot;}
 function equippedAt(slot){return profile.gear.find(i=>i.uid===profile.wear[slot])||null;}
-function attrib(){const ans={power:0,speed:0,cdr:0,hp:0,armor:0,move:0};for(const slot of Object.keys(SLOTS)){const i=equippedAt(slot);if(i)for(const[k,v]of Object.entries(i.options))ans[k]+=v;}return ans;}
+function attrib(){const ans={power:0,speed:0,cdr:0,hp:0,armor:0,move:0};for(const slot of Object.keys(SLOTS)){const i=equippedAt(slot);if(i){for(const[k,v]of Object.entries(i.options))ans[k]+=v;if(i.req>0)ans.armor+=1+Math.floor(i.req/5);}}if(s?.equipped?.options)for(const[k,v]of Object.entries(s.equipped.options))ans[k]+=v;return ans;}
 function slots(){return profile.slots[s.k] ||= ['weapon',null,null,null,null,null];}
 function joined(options){return Object.entries(options).map(([k,v])=>statsText[k]+' +'+v+(pct.has(k)?'%':'')).join(' · ');}
 function change(slot,i){
- if(!inCamp()||!owns(SLOTS,slot)||i&&!fits(i,slot))return;
+ if(!inCamp()||!owns(SLOTS,slot)||i&&(!fits(i,slot)||i.req>Hunt.stat.lv))return;
  if(i){for(const k of Object.keys(SLOTS))if(profile.wear[k]===i.uid)delete profile.wear[k];profile.wear[slot]=i.uid;}else delete profile.wear[slot];
  const hp=s.p.hp;refreshGear();s.p.hp=Math.min(s.p.max,hp);save();
 }
@@ -66,17 +73,36 @@ function unlockLevel(){
  save();
 }
 let count=0;
+const uniqueInfo={echo:'잔향 귀걸이',ember:'불씨 반지'};
+const uniqueDesc={echo:'예고 공격을 피하면 3초 보호막. 11초마다 한 번.',ember:'적을 잡으면 그 자리에 작은 폭발. 5.5초마다 한 번.'};
+function gearTitle(i){return '['+Hunt.rarity[i.rank].name+'] '+(uniqueInfo[i.unique]||table[i.type][1]);}
+function gearDescription(i){return (i.req?'착용 Lv.'+i.req+' · 기본 피해 감소 '+(1+Math.floor(i.req/5))+'%':'레벨 제한 없음')+' · '+joined(i.options)+(i.unique?' · 고유: '+uniqueDesc[i.unique]:'');}
+function hasUnique(u){return Object.values(profile.wear).some(id=>profile.gear.find(i=>i.uid===id)?.unique===u);}
+function evadeReward(){if(!s||!hasUnique('echo')||s.t<(s.echoReady||0))return false;s.echoReady=s.t+11;s.echoShield=s.t+3;notice('잔향 귀걸이 · 보호막');wave(s.p.x,s.p.y,s.p.a,45,Math.PI,'#9fdaff');return true;}
+function absorb(d){if(s.echoShield>s.t){s.echoShield=0;return Math.max(1,Math.round(d*.40));}return d;}
+function killEffect(e){
+ if(!hasUnique('ember')||s.t<(s.emberReady||0)||e.type==='boss')return;
+ s.emberReady=s.t+5.5;s.ember={x:e.x,y:e.y};
+}
+function stepFx(){
+ const z=s.ember;if(!z)return;s.ember=null;wave(z.x,z.y,0,64,Math.PI,'#ffb15f');
+ for(const e of s.en)if(Math.hypot(e.x-z.x,e.y-z.y)<64)hit(e,14);
+}
 function drop(e){
- if(e.type==='boss')return;
+ const h=s.hunt,at=e.type==='boss'?s.p:e;
  const rare=branches[s.k].find(i=>i.rare);
- if(Math.random()<(e.type==='elite'?.012:.0012)&&!ownsHere(rare.id))s.rpgDrops.push({x:e.x,y:e.y,book:rare.id});
- if(s.rpgDrops.length>20)return;
- if(e.type!=='elite'&&s.kills%8!==0&&Math.random()>.14)return;
+ if(e.type!=='boss'&&Math.random()<(e.type==='elite'?.012:.0012)&&!ownsHere(rare.id))s.rpgDrops.push({x:at.x,y:at.y,book:rare.id});
+ const boss=e.type==='boss'&&!!h;
+ if(e.type==='boss'&&!boss)return;
+ if(!boss&&(s.rpgDrops.length>20||(e.type!=='elite'&&s.kills%8!==0&&Math.random()>.17)))return;
  const empty=table.map((t,i)=>i).filter(i=>!Object.keys(SLOTS).some(slot=>equippedAt(slot)&&fits({type:i},slot)));
+ const m=h&&Hunt.maps[h.id], unique=boss&&Math.random()<(h.diff==='hard'?.044:.027)?m.unique:null;
  const indices=empty.length&&Math.random()<.72?empty:table.map((t,i)=>i);
- const type=indices[Math.floor(Math.random()*indices.length)],t=table[type],roll=(k)=>k==='hp'?(e.type==='elite'?12:7)+Math.floor(Math.random()*8):(e.type==='elite'?5:3)+Math.floor(Math.random()*5);
- const options={[t[2]]:roll(t[2])};if(e.type==='elite'||Math.random()<.48)options[t[3]]=roll(t[3]);
- s.rpgDrops.push({x:e.x+15,y:e.y+6,gear:{uid:Date.now().toString(36)+'r'+(++count).toString(36),type,options}});
+ const type=unique?m.type:boss&&Math.random()<.45?m.type:indices[Math.floor(Math.random()*indices.length)],t=table[type];
+ const req=type>=4?0:Hunt.levelFor(h),rank=unique?2:Hunt.rank(h,e.type),options=Hunt.roll(rank,req,[t[2],t[3]]);
+ const gear={uid:Date.now().toString(36)+'r'+(++count).toString(36),type,options,req,rank,unique};
+ s.rpgDrops.push({x:boss?at.x:at.x+15,y:boss?at.y:at.y+6,gear});
+ if(boss&&unique){h.reward=gearTitle(gear);}
 }
 function pickup(){
  const p=s.p;
@@ -87,7 +113,7 @@ function pickup(){
    profile.books[d.book]=(profile.books[d.book]||0)+1;notice('레어 스킬북 획득: '+SK[d.book].name);save();return false;
   }
   if(profile.gear.length>=100)return true;
-  profile.gear.unshift(d.gear);notice('획득: '+table[d.gear.type][1]);save();return false;
+  profile.gear.unshift(d.gear);notice('획득: '+gearTitle(d.gear));save();return false;
  });
 }
 function skillName(id){return id==='weapon'?(model[s.gear]?.skill||s.d.skill):SK[id]?.name||'빈 슬롯';}
@@ -143,8 +169,8 @@ const close=()=>{playing();sync()};
 function gearPage(){
  if(!inCamp())return;mode='bag';const opt=[['전투로 돌아가기','',close],['남는 방어구 판매','장착하지 않은 방어구와 장신구만 표시',sellPage]];
  for(const [sl,name] of Object.entries(SLOTS)){
-  const i=equippedAt(sl),label=i?table[i.type][1]:'비어 있음';
-  opt.push([name+' · '+label,i?joined(i.options):'눌러 장비를 확인',()=>chooseWear(sl)]);
+  const i=equippedAt(sl),label=i?gearTitle(i):'비어 있음';
+  opt.push([name+' · '+label,i?gearDescription(i):'눌러 장비를 확인',()=>chooseWear(sl)]);
  }
  prompt('안전지대 · '+bag.coins+'G','방어구와 장신구',joined(attrib())||'장비를 주워 원하는 부위에 장착하세요.',opt);addTabs();
 }
@@ -154,7 +180,7 @@ function chooseWear(slot){
  if(i)rows.push(['장착 해제','',()=>{change(slot,null);chooseWear(slot)}]);
  for(const g of profile.gear.filter(g=>fits(g,slot))){
   const other=Object.keys(SLOTS).find(k=>profile.wear[k]===g.uid);
-  rows.push([table[g.type][1]+(other?' · '+SLOTS[other]+' 장착 중':''),joined(g.options),()=>{change(slot,g);chooseWear(slot)}]);
+  rows.push([gearTitle(g)+(other?' · '+SLOTS[other]+' 장착 중':''),gearDescription(g)+(g.req>Hunt.stat.lv?' · 아직 장착 불가':''),()=>{if(g.req>Hunt.stat.lv){notice('캐릭터 레벨 '+g.req+'부터 장착');return;}change(slot,g);chooseWear(slot)}]);
  }
  prompt('안전지대',SLOTS[slot]+' 장착',rows.length===1?'이 부위의 장비가 아직 없어요.':'같은 반지는 두 칸에 중복 장착할 수 없어요.',rows);addTabs();
 }
@@ -163,7 +189,7 @@ function sellPage(){
  const rows=[['부위 목록으로','',gearPage]];
  for(const g of profile.gear.filter(g=>!Object.values(profile.wear).includes(g.uid))){
   const value=5+Object.values(g.options).reduce((a,b)=>a+b,0);
-  rows.push(['판매 · '+table[g.type][1]+' '+value+'G',joined(g.options),()=>{if(!inCamp()||Object.values(profile.wear).includes(g.uid)||!profile.gear.some(i=>i.uid===g.uid))return;profile.gear=profile.gear.filter(i=>i.uid!==g.uid);bag.coins+=value;save();saveGear();sellPage();}]);
+  rows.push(['판매 · '+gearTitle(g)+' '+value+'G',gearDescription(g),()=>{if(!inCamp()||Object.values(profile.wear).includes(g.uid)||!profile.gear.some(i=>i.uid===g.uid))return;profile.gear=profile.gear.filter(i=>i.uid!==g.uid);bag.coins+=value;save();saveGear();sellPage();}]);
  }
  prompt('안전지대 · '+bag.coins+'G','방어구 상인',rows.length===1?'지금 팔 수 있는 방어구가 없어요.':'미장착 장비를 팝니다.',rows);addTabs();
 }
@@ -186,10 +212,10 @@ function chooseSkill(i){
  prompt('안전지대','슬롯 '+(i+1)+'에 등록','같은 스킬은 한 칸에만 등록됩니다.',rows);addTabs();
 }
 function drawLoot(){
- for(const d of s.rpgDrops){g.lineWidth=2;circle(d.x,d.y,13,d.book?'#8b55d067':'#37cbd33d',d.book?'#e7a7ff':'#7be0e1');g.fillStyle=d.book?'#f3b6ff':'#9efaf8';g.fillRect(d.x-6,d.y-7,12,12);g.fillStyle='#253149';g.fillRect(d.x+1,d.y-5,2,8);}
+ for(const d of s.rpgDrops){g.lineWidth=2;circle(d.x,d.y,13,d.book?'#8b55d067':Hunt.rarity[d.gear.rank].color+'40',d.book?'#e7a7ff':Hunt.rarity[d.gear.rank].color);g.fillStyle=d.book?'#f3b6ff':Hunt.rarity[d.gear.rank].color;g.fillRect(d.x-6,d.y-7,12,12);g.fillStyle='#253149';g.fillRect(d.x+1,d.y-5,2,8);}
 }
 for(let i=0;i<6;i++)$('slot'+(i+1)).addEventListener('click',()=>fire(i));
-return {attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot};
+return {attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx};
 })();
 
 globalThis.rpgReady=true;

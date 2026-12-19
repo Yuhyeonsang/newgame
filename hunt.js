@@ -78,10 +78,7 @@ const Hunt=(()=>{
    return false;
  }
  function paint(h){
-  if(!h)return;const m=maps[h.id];g.fillStyle=m.shade;g.fillRect(0,0,map.w,map.h);
-  for(const [x,y,w,height] of m.blocks)Depth.block(x,y,w,height,h.id);
-  const pts=h.id==='mine'?[[334,326],[958,326],[334,746],[958,746]]:[[390,390],[945,390],[390,718],[945,718]];
-  for(const [x,y] of pts){const grad=g.createRadialGradient(x,y,1,x,y,132);grad.addColorStop(0,m.accent+'4c');grad.addColorStop(1,m.accent+'00');circle(x,y,132,grad);circle(x,y,5,m.accent);}
+  if(!h)return;for(const [x,y,w,height] of maps[h.id].blocks)Depth.block(x,y,w,height,h.id);
  }
  function hazard(h){if(!h?.zone)return;const z=h.zone,fade=bound(1-(z.at-s.t)/1.14,0,1);g.lineWidth=3;circle(z.x,z.y,z.r,h.id==='mine'?'#ff765547':'#d881ff36',maps[h.id].accent);circle(z.x,z.y,Math.max(3,z.r*fade),null,maps[h.id].accent+'ab');}
  return {maps,modes,rarity,keys,stat,need,menu,bind,entry,goal,clear,addXp,levelFor,rank,roll,validOptions,inspect,progress,step,blocked,paint,hazard};

@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), cv=$('arena'),g=cv.getContext('2d'),pi=Math.PI,T=2*pi;
-const BUILD="rift-gun11";
+const BUILD="rift-lobby12";
 async function checkPreviewBuild(){
  if(typeof location==='undefined')return;
  const page=new URL(location.href);
@@ -161,11 +161,39 @@ function init(k,dur){
  const d=kit[k];return {k,d,dur,hunt:Hunt.entry(dur),t:0,p:{x:670,y:510,vx:0,vy:0,walk:0,pose:0,hp:d.hp,max:d.hp,a:0,cd:0,auto:0,iframe:0,dash:0,guard:0,combo:0}, hits:[],fx:[],float:[],en:[],shots:[],xp:0,lv:1,target:11,kills:0,guardHits:0,combos:0,gear:null,equipped:null,lifeBonus:0,drops:[],elite:false,boss:false,next:0.55,dam:1,rate:1,lootCount:0,items:null,toast:'',toastAt:0,rng:seed(dur===60?834:938), flash:0,skillCD:{},rpgDrops:[],sparks:[],wiggle:0,camX:670,camY:510};
 }
 function choose(k){if(!kit[k])return;selected=k;document.querySelectorAll('[data-kit]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.kit===k)))}
-document.querySelectorAll('[data-kit]').forEach(n=>n.onclick=()=>choose(n.dataset.kit));
+document.querySelectorAll('[data-kit]').forEach(n=>n.onclick=()=>{choose(n.dataset.kit);showLobby('modes')});
 function playing(){stepDebt=0;mode='run';$('dialog').hidden=true;last=performance.now();keys.clear();stick=null;point=null;cv.focus({preventScroll:true});}
 function start(dur){audio.unlock();s=init(selected,dur);refreshGear();uiTime=0;$('home').hidden=true;$('skillbar').hidden=false;$('hud').hidden=$('controls').hidden=$('keys').hidden=false;playing();notice(dur===60?'연습: 정예는 18초에 등장':Hunt.inspect(s.hunt)+' · 먼저 무리를 처치하세요');sync();}
 $('start').onclick=()=>start(300);$('drill').onclick=()=>start(60);
-function home(){mode='home';s=null;Hunt.menu();stick=null;point=null;keys.clear();$('home').hidden=false;$('skillbar').hidden=true;$('dialog').hidden=$('hud').hidden=$('controls').hidden=$('keys').hidden=$('bossbar').hidden=true;$('toast').textContent='';$('campHint').hidden=true;focusEl($('start'));}
+// Only guest sessions are available. A provider can return an authenticated account later.
+const accounts={
+ google:null,current:null,
+ enter(account){this.current=account;showLobby('jobs')},
+ async logout(){if(this.current?.provider==='google')await this.google.signOut();this.current=null;showLobby('entry')}
+};
+const screens=['entry','jobs','modes','soloMenu'];
+function showLobby(page){
+ for(const id of screens)$(id).hidden=id!==page;
+ $('lobbyNav').hidden=page==='entry';
+ $('modeTitle').textContent=kit[selected].name+' · 플레이 선택';
+ $('back').onclick=()=>page==='jobs'?accounts.logout():showLobby(screens[screens.indexOf(page)-1]);
+ focusEl(page==='jobs'?document.querySelectorAll('[data-kit]')[0]||$('back'):$(page==='entry'?'guest':page==='modes'?'solo':'start'));
+}
+function bindLobby(){
+ $('guest').onclick=()=>accounts.enter({provider:'guest'});
+ if(accounts.google){
+  $('google').disabled=false;
+  $('google').textContent='Google 로그인';
+  $('google').onclick=async()=>{
+   const account=await accounts.google.signIn();
+   if(account)accounts.enter({provider:'google',account});
+  };
+ }
+ $('solo').onclick=()=>showLobby('soloMenu');
+ $('logout').onclick=()=>accounts.logout();
+ showLobby('entry');
+}
+function home(){mode='home';s=null;Hunt.menu();stick=null;point=null;keys.clear();$('home').hidden=false;$('skillbar').hidden=true;$('dialog').hidden=$('hud').hidden=$('controls').hidden=$('keys').hidden=$('bossbar').hidden=true;$('toast').textContent='';$('campHint').hidden=true;showLobby('jobs');}
 function prompt(label,title,body,choices){
  $('dlgLabel').textContent=label;$('dlgTitle').textContent=title;$('dlgText').textContent=body;
  const nodes=choices.map(([title,note,fn])=>{const b=document.createElement('button'),strong=document.createElement('strong');strong.textContent=title;b.append(strong);if(note){const sub=document.createElement('small');sub.textContent=note;b.append(sub);}b.onclick=fn;return b;});
@@ -234,13 +262,31 @@ function skill(){
  if(k==='bow'){shot(36,s.gear==='pierce'?10:6,s.gear==='pierce'?650:485,s.gear==='frost'?2.0:0);notice('관통 사격');}
  return true;
 }
-function spawn(type){
+function spawnWave(){
+ const h=s.hunt,hard=h?.diff==='hard',goal=h?Hunt.goal(h):0;
+ const frac=h?Math.min(1,s.kills/goal):s.t/s.dur;
+ const cap=h?Math.min(hard?15:11,goal-s.kills+3):68;
+ const count=!h||s.t<8?1:hard&&s.t>=16?3:2;
+ for(let i=0;i<count&&s.en.length<cap;i++){
+  const r=s.rng(),mine=h?.id==='mine';
+  spawn(mine&&r>.59?'tank':r>(mine?.44:.60)?'fast':'grunt',!!h&&s.t>=8);
+ }
+ s.next=s.t+(h?Math.max(.58,1.5-frac*.8):Math.max(.28,1.48-frac*1.15));
+}
+function spawn(type,spread=false){
  const {p,rng}=s,a=rng()*T,d=270+rng()*100;
  const data={grunt:[35,66,11,9,'#d87887'],fast:[25,112,9,8,'#f6af75'],tank:[105,40,17,17,'#b185d8'],elite:[s.dur===60?210:320,70,23,20,'#e6bd7a'],boss:[s.dur===60?410:720,53,31,27,'#f085b9']}[type];
  const [baseHP,baseSpd,r,basedamage,c]=data;const hard=s.hunt?.diff==='hard', hp=Math.round(baseHP*(s.hunt?.id==='mine'&&type==='tank'?1.12:1)*(hard?1.16:1)),spd=baseSpd*(hard?1.07:1),damage=Math.round(basedamage*(hard?1.15:1));
  let x=bound(p.x+Math.cos(a)*d,33,map.w-33), y=bound(p.y+Math.sin(a)*d,33,map.h-33);
  if(Math.hypot(x-p.x,y-p.y)<150){x=bound(p.x-Math.cos(a)*d,33,map.w-33);y=bound(p.y-Math.sin(a)*d,33,map.h-33);}
  if(Hunt.blocked(s.hunt,x,y,r)){x=bound(p.x-Math.cos(a)*d,33,map.w-33);y=bound(p.y-Math.sin(a)*d,33,map.h-33);if(Hunt.blocked(s.hunt,x,y,r)){x=670;y=a<Math.PI?56:960;}}
+ if(spread){
+  for(let i=1;Math.hypot(x-p.x,y-p.y)<150||Hunt.blocked(s.hunt,x,y,r)||s.en.some(e=>Math.hypot(x-e.x,y-e.y)<56);i++){
+   if(i>24)return;
+   x=bound(p.x+Math.cos(a+i*T/24)*d,33,map.w-33);
+   y=bound(p.y+Math.sin(a+i*T/24)*d,33,map.h-33);
+  }
+ }
  s.en.push({type,x,y,hp,max:hp,spd,r,damage,c,wind:0,atk:0,slow:0,hit:0});
 }
 function damage(e){
@@ -307,7 +353,7 @@ function tick(dt){
  if(s.hunt)Hunt.step(s.hunt,dt);
  if(!s.hunt&&!s.elite&&s.t>(s.dur===60?18:45)){s.elite=true;spawn('elite');notice('정예가 나타났습니다. 처치하고 장비를 주우세요.');}
  if(!s.hunt&&!s.boss&&s.t>s.dur-12){s.boss=true;spawn('boss');notice('균열의 파수꾼 등장');}
- if(s.t>=s.next&&s.en.length<68&&(!s.hunt||s.hunt.phase==='hunt')){const frac=s.hunt?Math.min(1,s.kills/Hunt.goal(s.hunt)):s.t/s.dur,r=s.rng();const mine=s.hunt?.id==='mine';spawn(mine&&r>.59?'tank':r>(mine?.44:.60)?'fast':'grunt');if(s.hunt?.diff==='hard'&&frac>.20&&r<.26)spawn(mine?'grunt':'fast');s.next=s.t+(s.hunt?Math.max(.58,1.5-frac*.8):Math.max(.28,1.48-frac*1.15));}
+ if(s.t>=s.next&&s.en.length<68&&(!s.hunt||s.hunt.phase==='hunt'))spawnWave();
  if(p.auto<=0 && s.en.length){
   const near=s.en.reduce((a,e)=>{
    if(a&&gap(p,e)>=gap(p,a))return a;
@@ -435,6 +481,6 @@ function frame(now){const dt=bound((now-last)/1000,0,.05);last=now;
 }
 function boot(){
  if(typeof Hunt.goal!=='function'||typeof Depth.hero!=='function'||!globalThis.rpgReady)throw Error('Incomplete build: '+BUILD);
- Hunt.bind();$('build').textContent=BUILD;$('retry').onclick=()=>location.reload();requestAnimationFrame(frame);
+ Hunt.bind();bindLobby();$('build').textContent=BUILD;$('retry').onclick=()=>location.reload();requestAnimationFrame(frame);
 }
 addEventListener('DOMContentLoaded',()=>{try{boot()}catch(e){$('retry').onclick=()=>location.reload();stopOnError(e);}});

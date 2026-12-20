@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en-us">
-  <head><base href="./unity-0.1.4-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=unity-goblin011"><link rel="apple-touch-icon" href="../art/app-icon.svg">
+<html lang="ko">
+  <head><base href="./unity-0.1.5-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=unity-goblin015"><link rel="apple-touch-icon" href="../art/app-icon.svg">
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity Web Player | NightRiftPlaytest</title>
+    <title>고블린 숲 · 0.1.5</title>
     <link rel="shortcut icon" href="TemplateData/favicon.ico">
     <link rel="stylesheet" href="TemplateData/style.css">
-  </head>
+  <style>body{margin:0;background:#10131d}#unity-container,#unity-canvas{width:100%!important;height:100%!important}#unity-footer{display:none}</style></head>
   <body>
     <div id="unity-container" class="unity-desktop">
       <canvas id="unity-canvas" width=1280 height=720 tabindex="-1"></canvas>
@@ -20,7 +20,7 @@
       <div id="unity-footer">
         <div id="unity-logo-title-footer"></div>
         <div id="unity-fullscreen-button"></div>
-        <div id="unity-build-title">NightRiftPlaytest</div>
+        <div id="unity-build-title">밤의 균열</div>
       </div>
     </div>
     <script>
@@ -61,7 +61,7 @@
         streamingAssetsUrl: "StreamingAssets",
         companyName: "LocalPlaytest",
         productName: "NightRiftPlaytest",
-        productVersion: "0.1.1-goblin",
+        productVersion: "0.1.5",
         showBanner: unityShowBanner,
         // errorHandler: function(err, url, line) {
         //    alert("error " + err + " occurred at line " + line);
@@ -111,7 +111,7 @@
       document.querySelector("#unity-loading-bar").style.display = "block";
 
       var script = document.createElement("script");
-      script.src = loaderUrl;
+      script.src = loaderUrl; script.onerror = () => document.body.innerHTML="<p style=color:white>0.1.5 사냥 파일을 불러오지 못했습니다.</p>";
       script.onload = () => {
         createUnityInstance(canvas, config, (progress) => {
           document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";

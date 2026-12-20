@@ -1,152 +1,133 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="밤의 균열"><link rel="manifest" href="manifest.webmanifest?v=rift-cdr19"><link rel="icon" href="art/app-icon.svg?v=rift-cdr19" type="image/svg+xml"><link rel="apple-touch-icon" href="art/app-icon.svg?v=rift-cdr19"><title>밤의 균열 · newgame</title><style>
-:root{color-scheme:dark;font-family:system-ui,"Malgun Gothic",sans-serif;background:#10131d;color:#f7eee0}*{box-sizing:border-box}html,body,#game{margin:0;width:100%;height:100%;overflow:hidden}body{overscroll-behavior:none}#game{position:relative;isolation:isolate;background:#141b26}canvas:focus{outline:none}canvas{display:block;width:100%;height:100%;touch-action:none}button{font:inherit;color:inherit;cursor:pointer;border:1px solid #77654f;background:#272836;border-radius:12px;min-height:44px;padding:9px 15px;touch-action:manipulation}button:hover,button:focus-visible{border-color:#ffce85;outline:2px solid #ffce85;outline-offset:2px}[hidden]{display:none!important}#hud{position:absolute;inset:max(12px,env(safe-area-inset-top)) 14px auto;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;pointer-events:none}#hud button{pointer-events:auto;background:#171823dc}.plate{background:#131622e8;border:1px solid #596075;border-radius:12px;padding:8px 12px}.plate b{display:block;margin-bottom:4px}.bars{width:min(42vw,235px)}progress{display:block;width:100%;height:10px;accent-color:#f07180}.xp{accent-color:#69bdda;height:6px;margin-top:4px}#time{text-align:center;color:#ffd79b;font-variant-numeric:tabular-nums;font-size:1.18rem}#bossbar{width:min(60vw,390px);position:absolute;left:50%;top:75px;transform:translateX(-50%);text-align:center;font-weight:700;text-shadow:0 2px 4px #000}#bossbar progress{accent-color:#e08ce6}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#0a0b15bd;padding:16px;overflow:auto}.panel{width:min(100%,650px);margin:auto;padding:clamp(16px,4vw,34px);border:1px solid #786756;border-radius:18px;background:linear-gradient(165deg,#282635,#171b29);box-shadow:0 18px 90px #0008}.eyebrow{font-size:.88rem;letter-spacing:.14em;color:#efb878;font-weight:800}h1{font-size:clamp(2.3rem,8vw,4rem);margin:.12em 0;color:#ffe4b4;line-height:1.05}h2{margin:.3em 0}p{line-height:1.5;color:#d3cbd4}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}.choice{text-align:left;min-height:96px;padding:10px}.choice[aria-pressed=true]{border-color:#ffcc88;background:#473443;box-shadow:inset 0 0 0 1px #ffcc88}.choice img{width:32px;height:36px;object-fit:contain;image-rendering:pixelated;float:right;margin-left:4px}.choice strong,.choice span{display:block}.choice strong{font-size:1.1rem;margin:3px 0}.choice span{font-size:.88rem;color:#e0d2da}.primary{background:#f2bc75;border-color:#f9d1a1;color:#24182b;font-weight:850;padding-inline:22px}#controls{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:8px}#skill{background:#43304c;border-color:#d698df;min-width:125px;min-height:68px;font-weight:850}#skill.ready{background:#72445d;border-color:#ffc6a0}#gearLabel{display:block;font-size:.77rem;line-height:1.2;color:#ffe1a2;margin:0 0 5px;overflow-wrap:anywhere}#controls small{display:block;color:#f7d5df;font-weight:500}.keys{position:absolute;left:15px;bottom:13px;color:#c8c3d4;text-shadow:0 2px 4px black;pointer-events:none}.touch{display:none}.note{font-size:.9rem;margin:.6em 0 0}#rpgTabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px} .loot{max-height:min(52vh,500px);overflow:auto;padding:2px 5px 4px 2px} #skill{display:none!important} #skillbar{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(94vw,564px);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px} #skillbar button{min-height:56px;padding:4px 2px;border-color:#6b6078;background:#1b1b2ce8;line-height:1.03} #skillbar button.ready{border-color:#c8a37b;background:#3e2d4aef} #skillbar button.rare{border-color:#d090df} #skillbar b,#skillbar small,#skillbar strong{display:block} #skillbar b{font-size:.62rem;color:#adabbc} #skillbar strong{font-size:1.05rem;color:#ffdcab} #skillbar small{font-size:clamp(.61rem,1.8vw,.78rem);line-height:1.12} #controls{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px)} .keys{bottom:82px} #toast{bottom:143px} .huntPick{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border:1px solid #54516b;border-radius:12px;background:#151827}.huntPick b{display:block;margin-bottom:6px;font-size:.87rem;color:#ecd5ac}.huntPick button{font-size:.87rem;min-height:36px;padding:5px 8px}.huntPick button[aria-pressed=true]{background:#493958;border-color:#ebbd80}.huntPick small{grid-column:1/-1;color:#dfceec;font-size:.8rem}.huntStart{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#campHint{position:absolute;pointer-events:none;inset:104px auto auto 12px;color:#b8ffe9;font-size:.8rem;text-shadow:0 1px 3px #000,0 1px 7px #000}#game:has(#bossbar:not([hidden])) #campHint{top:123px}#toast{position:absolute;pointer-events:none;bottom:106px;left:50%;transform:translateX(-50%);max-width:90vw;text-align:center;color:#ffe0a6;text-shadow:0 1px 6px black;font-weight:800}.loot{display:grid;gap:10px}.loot button{text-align:left}.loot small{display:block;color:#dfd1e1;margin-top:4px}.legend{display:flex;gap:10px;flex-wrap:wrap}.legend span{color:#c8c3d4;font-size:.9rem}
-@media(pointer:coarse){.keys{display:none}.touch{display:block}}@media(max-width:440px){.choices{grid-template-columns:1fr}.choice{min-height:51px}.choice strong{display:inline;margin-right:8px}.choice span{display:inline}.panel{padding:18px}.plate{padding:6px 8px}#hud{inset-inline:8px}#hud button{padding:5px 8px;white-space:nowrap}}
-#build{position:absolute;z-index:2;right:9px;top:0;font:700 10px/1.2 system-ui;color:#b8cddd;letter-spacing:.10em;pointer-events:none} #runtimeError{z-index:5} #runtimeError small{display:block;overflow-wrap:anywhere;margin-bottom:12px}
-#hud{gap:4px}
-.bars{padding:5px 8px;min-width:109px;max-width:200px}
-#hpText{display:block;white-space:nowrap;font:700 13px/17px system-ui;font-variant-numeric:tabular-nums}
-#job,#gearLabel{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;margin:0}
-#time{font-size:14px;padding:6px}
-#bossbar{top:max(85px,calc(env(safe-area-inset-top) + 74px));pointer-events:none;font-size:13px}
-#skillbar button.chain{border-color:#ffed89;box-shadow:inset 0 -4px #ffd160;background:#663e21}
-@media(max-width:540px),(max-height:500px){
- #gearLabel{display:none}.bars{width:36vw}#time{font-size:12px;max-width:30vw}
- #hud button{font-size:12px;padding:6px 4px}
-}
-/* phone thumbs: right-hand skill cluster (slot 1 large), 48px+ targets, notch padding */
-@media(pointer:coarse){
- #skillbar{left:auto;right:max(8px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));transform:none;width:min(76vw,336px);grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
- #skillbar button{min-height:52px;min-width:48px;touch-action:manipulation}
- #skillbar button:nth-child(1){grid-column:4;grid-row:1/3;min-height:112px;border-width:3px}
- #skillbar button:nth-child(n+2){grid-column:auto}
- #controls{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 124px)}
- #controls button{min-height:44px;min-width:44px}
- #hud button{min-height:44px}
-}
-@media(pointer:coarse) and (max-height:500px){
- #skillbar{width:min(52vw,300px)}#skillbar button{min-height:46px}#skillbar button:nth-child(1){min-height:98px}
- #controls{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 108px)}
-}
-@media(max-height:500px){
- #job,#campHint{display:none}
- #bossbar{top:max(56px,calc(env(safe-area-inset-top) + 45px))}
- #toast{bottom:76px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-}
+<!DOCTYPE html>
+<html lang="en-us">
+  <head><base href="./unity-0.1.0-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=unity-goblin01"><link rel="apple-touch-icon" href="../art/app-icon.svg">
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>Unity Web Player | NightRiftPlaytest</title>
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <div id="unity-container" class="unity-desktop">
+      <canvas id="unity-canvas" width=1280 height=720 tabindex="-1"></canvas>
+      <div id="unity-loading-bar">
+        <div id="unity-logo"></div>
+        <div id="unity-progress-bar-empty">
+          <div id="unity-progress-bar-full"></div>
+        </div>
+      </div>
+      <div id="unity-warning"> </div>
+      <div id="unity-footer">
+        <div id="unity-logo-title-footer"></div>
+        <div id="unity-fullscreen-button"></div>
+        <div id="unity-build-title">NightRiftPlaytest</div>
+      </div>
+    </div>
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
 
-#entry,#modes{display:grid;gap:10px}
-#home button:disabled{cursor:default;color:#bbb9c8;background:#202331;border-color:#494958}
-#lobbyNav{display:flex;justify-content:space-between;margin-top:16px}
+      // Shows a temporary message banner/ribbon for a few seconds, or
+      // a permanent error message on top of the canvas if type=='error'.
+      // If type=='warning', a yellow highlight color is used.
+      // Modify or remove this function to customize the visually presented
+      // way that non-critical warnings and error messages are presented to the
+      // user.
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.querySelector("#unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+        }
+        var div = document.createElement('div');
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == 'error') div.style = 'background: red; padding: 10px;';
+        else {
+          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
+          setTimeout(function() {
+            warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
 
-#home{grid-template-columns:minmax(0,1fr);align-items:safe center;padding-block:30px}
-#home h1{font-size:30px}
-#home .panel:has(#modes:not([hidden])){padding:16px;max-width:510px}
-#home:has(#modes:not([hidden])) :is(h1,.eyebrow){display:none}
-#modes{grid-template-columns:minmax(0,1fr);gap:9px;word-break:keep-all}
-.hubLine,.hubTools{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-#modeTitle{font-size:18px;margin:0}
-#hubGold{color:#ffd680;font-weight:bold}
-#hubPlayer{color:#8ae4db;font-size:13px}
-.hubScene{position:relative;border:2px solid #556383;border-radius:10px;overflow:hidden;background:linear-gradient(#182045,#558298)}
-#portrait{height:auto;image-rendering:pixelated;touch-action:pan-y}
-#hubFallback{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:55%;image-rendering:pixelated}
-#loadout,#hubInfo{font-size:14px;line-height:1.6;color:#dce6ff}
-#hubInfo{color:#ffd999}
-.hubTools button{flex:1;padding:6px;color:#bcebe7;border-color:#526882}
-.hubTools button[aria-expanded=true]{background:#344d60}
-#modes #solo{width:100%;min-height:54px;font-size:19px;margin:0}
-#lobbyNav{margin-top:10px}
-#fsGuide{display:block;margin-top:8px;color:#b2b9cd;font-size:12px;line-height:1.45}
-#fsGuide[data-warn]{color:#ffd999}
-.huntPick>div{grid-column:1/-1}
-.huntPick>div:first-child{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-.huntPick b{grid-column:1/-1}
-#dlgText{white-space:pre-line;text-align:left;line-height:1.55}
-#dlgButtons button{min-height:44px}
-.huntPick button{min-height:44px}
-.huntPick>div.regions,.huntPick>div.sites{grid-template-columns:1fr 1fr}
-.huntPick button[hidden]{display:none}
-#huntDetail{display:grid;gap:4px;border:1px solid #526882;border-radius:8px;padding:9px;font-size:13px;line-height:1.5;color:#dce6ff;text-align:left}
-#huntDetail h3{margin:0;font-size:15px}
-#huntDetail .tag{display:inline-block;border:1px solid currentColor;border-radius:4px;padding:0 5px;font-size:12px;margin-right:4px}
-#huntDetail small{color:#b2b9cd}
-#social small{display:block;color:#ffd999;font-size:11px}
-.hubTools small{color:#b2b9cd;font-size:12px}
-.hubTools button{max-width:110px}
-#portrait{width:100%}
-#modes .hubLine{font-size:14px}
-/* icon inventory (inv.js): fixed header, scrolling doll + grid, fixed detail card; side by side on wide screens */
-#inv{z-index:3;padding:0;display:flex;justify-content:center;overflow:hidden;place-items:initial}
-#inv[hidden]{display:none}
-.invPanel{display:flex;flex-direction:column;width:min(100%,800px);height:100%;padding:max(8px,env(safe-area-inset-top)) 10px max(8px,env(safe-area-inset-bottom));background:linear-gradient(165deg,#25263a,#141a29)}
-.invHead{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:6px}
-.invHead h2{margin:0;font-size:18px;flex:1}
-.invGold{color:#ffd680;font-weight:700;font-size:14px}
-.invHead button{min-height:44px;padding:4px 12px;font-size:13px}
-.invMode{flex-basis:100%;order:9;font-size:12px;color:#ffd999}.invMode.ok{color:#9ff0cf}
-.invMain{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
-.invBody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
-.invDetail{flex:none;max-height:47%;overflow:auto;overscroll-behavior:contain;padding:10px;border:1px solid #58628a;border-radius:12px;background:#0f1320;font-size:13px;line-height:1.35}
-.invDetail h3{display:flex;align-items:center;gap:6px;margin:0 0 3px;font-size:16px}
-.invDetail h3 .ico{width:24px;height:24px;flex:none}
-.invDetail p{margin:3px 0;color:#d6dcf0}.invDetail .why{color:#ffd999}.invDetail .warn{flex-basis:100%;color:#ffb0a8}.invDetail .sum{color:#9fe9d3}.invDetail .note2{color:#c9bde8}
-.invDetail table{width:100%;border-collapse:collapse;margin:4px 0;font-variant-numeric:tabular-nums}
-.invDetail th,.invDetail td{padding:3px 4px;border-bottom:1px solid #2a3150;text-align:right;white-space:nowrap}
-.invDetail th{font-weight:600;color:#c9d0e8}.invDetail th:first-child,.invDetail tbody th{text-align:left}
-.invDetail tr.who td{text-align:left;white-space:normal;color:#aeb8d8;font-size:12px}
-.up{color:#8ef0b4}.down{color:#ff9aa6}.same{color:#a9b0c8}
-.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.acts button{flex:1;min-width:110px;min-height:44px}
-.acts button:disabled,.mini:disabled{opacity:.45;cursor:default}.acts .danger{background:#6a2d3c;border-color:#e08a98}
-.mini{min-height:32px;padding:2px 8px;font-size:12px}
-.doll{position:relative;display:grid;grid-template-columns:repeat(3,var(--sz,56px));justify-content:center;gap:4px 20px;padding:8px 0;border:1px solid #3b4666;border-radius:12px;background:#10162a}
-.doll .sil{position:absolute;left:50%;top:6px;height:calc(100% - 12px);transform:translateX(-50%);pointer-events:none}
-.slot,.cell{position:relative;display:grid;place-items:center;align-content:center;padding:2px;border:2px solid var(--c,#46507a);border-radius:10px;background:#1a2036;color:var(--c,#8a93b8);min-height:0}
-.slot{width:var(--sz,56px);height:var(--sz,56px)}.slot.empty{border-style:dashed;background:#141a2ecc}
-.slot .ico{width:60%;height:60%}.slot small{font-size:10px;line-height:1;color:#dfe5f8}
-.slot.empty .ico{opacity:.55}
-.r2,.r3{box-shadow:0 0 8px color-mix(in srgb,var(--c) 55%,transparent)}
-.sel{outline:3px solid #ffffff;outline-offset:1px}
-.chips{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:8px 0 6px}
-.chip{min-height:44px;padding:2px 11px;font-size:13px;border-radius:999px}.chip[aria-pressed=true]{background:#493958;border-color:#ebbd80}
-.cnt{margin-left:auto;font-size:12px;color:#b2b9cd}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px;padding-bottom:6px}
-.cell{aspect-ratio:1;min-height:54px}.cell .ico{width:62%;height:62%}.cell small{position:absolute;left:3px;bottom:2px;font-size:10px;line-height:1;color:#dfe5f8;text-shadow:0 1px 2px #000}
-.cell.lock{opacity:.55}.cell.lock small{color:#ff9aa6;font-weight:700}
-.cell b,.slot u,.cell u{position:absolute;font-size:9px;line-height:1;text-decoration:none}
-.cell b{right:2px;top:2px;padding:1px 3px;border-radius:4px;background:#2e6b57;color:#e8fff4}
-.cell u,.slot u{left:3px;top:2px;color:var(--c);letter-spacing:-1px}
-.blank{grid-column:1/-1;display:grid;gap:4px;justify-items:center;text-align:center;padding:14px 10px;border:2px dashed #46507a;border-radius:12px;color:#aeb6d2;font-size:13px}
-.blank .ico{width:38px;height:38px}.blank b{color:#e5e9f8}
-.ico .x{opacity:.45}
-@media(max-height:720px){.doll{--sz:48px;gap:3px 18px}}
-@media(min-width:640px){.invMain{flex-direction:row}.invDetail{flex:0 0 320px;max-height:none}.doll{--sz:60px}}
-@media(prefers-reduced-motion:reduce){.invPanel *{transition:none!important}}
-/* camp bulk sale */
-.cell.dim{opacity:.35}.cell.bsel{outline:3px solid #8ef0b4;outline-offset:1px}.cell.bsel b{background:#2e8a63}
-.bulkList{margin:4px 0;padding:0 0 0 16px;max-height:96px;overflow:auto;color:#d6dcf0}.bulkList li{margin:1px 0}.bulkList b{color:#ffd680}
-.invHead button[aria-pressed=true]{background:#493958;border-color:#ebbd80}
-</style></head><body><main id="game">
-<canvas id="arena" tabindex="0" aria-label="밤의 균열 전투 화면"></canvas>
-<header id="hud" hidden><div class="plate bars"><b id="job"></b><small id="gearLabel"></small><b id="hpText"></b><progress id="hp" max="100" value="100" aria-label="체력"></progress><progress id="xp" class="xp" max="10" value="0" aria-label="경험치"></progress></div><div class="plate" id="time">5:00</div><button id="pause" type="button">일시정지</button></header>
-<div id="bossbar" hidden><span id="bossName">균열의 파수꾼</span><progress id="bosshp" max="100" value="100" aria-label="보스 체력"></progress></div>
-<nav id="skillbar" aria-label="스킬 6칸" hidden><button id="slot1" type="button"><b>1</b><strong>·</strong><small>빈 칸</small></button><button id="slot2" type="button"><b>2</b><strong>·</strong><small>빈 칸</small></button><button id="slot3" type="button"><b>3</b><strong>·</strong><small>빈 칸</small></button><button id="slot4" type="button"><b>4</b><strong>·</strong><small>빈 칸</small></button><button id="slot5" type="button"><b>5</b><strong>·</strong><small>빈 칸</small></button><button id="slot6" type="button"><b>6</b><strong>·</strong><small>빈 칸</small></button></nav><div id="controls" hidden><button id="audio" type="button" aria-label="총 효과음" aria-pressed="true">소리 켬</button><button id="bag" type="button">가방 0</button><button id="skill" type="button"><span id="skillName"></span><small id="skillState"></small></button></div><div class="keys" id="keys" hidden>WASD / 방향키 / 바닥 클릭 이동 · 1~6 스킬 · Space 첫 슬롯 · E 가방 · ESC 일시정지</div><div id="campHint" hidden></div><div id="toast" role="status"></div>
-<div id="home" class="overlay"><section class="panel"><span class="eyebrow">NEWGAME · 도트 시험판</span><h1>밤의 균열</h1><div id="entry">
-<p>게스트 진행 기록은 이 브라우저에만 저장됩니다.</p>
-<button class="primary" id="guest">게스트로 혼자 사냥</button>
-<button id="google" disabled>Google 로그인 · 준비 중</button>
-<small>친구 플레이 준비 중</small></div>
-<div id="jobs" hidden><h2>직업 선택</h2><p>밀려오는 적을 피하고, 바닥에 떨어진 장비를 줍고, 안전지대에서 장착하거나 팔면서 마지막 파수꾼을 쓰러뜨리세요.</p>
-<div class="choices" aria-label="무기 선택"><button class="choice" data-kit="great" aria-pressed="true"><img src="art/knight_m_idle_anim_f0.png?v=rift-cdr19" alt=""><strong>대검</strong><span>파고들며 베고, 한 번 더 눌러 광역 마무리</span></button><button class="choice" data-kit="shield" aria-pressed="false"><img src="art/knight_f_idle_anim_f0.png?v=rift-cdr19" alt=""><strong>검방</strong><span>정면을 막는 순간 회복</span></button><button class="choice" data-kit="bow" aria-pressed="false"><img src="art/elf_m_idle_anim_f0.png?v=rift-cdr19" alt=""><strong>총술사</strong><span>시원한 연사와 강한 관통탄</span></button></div>
-</div>
-<div id="modes" hidden>
-<div class="hubLine"><h2 id="modeTitle"></h2><span id="hubPlayer"></span></div>
-<div class="hubLine"><small>밤의 균열</small><span id="hubGold"></span></div>
-<div class="hubScene"><canvas id="portrait" width="160" height="80" aria-hidden="true"></canvas><img id="hubFallback" alt=""></div>
-<div id="loadout"></div>
-<div class="hubTools"><button id="equipment" aria-controls="hubInfo">장비</button><button id="social" aria-controls="hubInfo" aria-expanded="false">친구 · 파티 · PvP <small>사용 불가</small></button></div>
-<div id="hubInfo" role="status" hidden><span id="gearHelp" hidden></span><span id="socialHelp" hidden></span></div>
-<button class="primary" id="solo">사냥 시작</button></div>
-<div id="soloMenu" hidden><div class="huntPick"><div class="regions" role="group" aria-label="지역"><b>지역</b><button type="button" data-region="sanctum" aria-pressed="true">성역</button><button type="button" data-region="wild" aria-pressed="false">야생 · 광산</button></div><div class="sites" role="group" aria-label="사냥터"><b>사냥터</b><button type="button" data-map="chapel" aria-pressed="true">폐성당</button><button type="button" data-map="crypt" aria-pressed="false">폐허 묘지</button><button type="button" data-map="mist" aria-pressed="false" hidden>안개 숲길</button><button type="button" data-map="mine" aria-pressed="false" hidden>폐광</button></div><div role="group" aria-label="난이도"><b>난이도</b><button type="button" data-diff="normal" aria-pressed="true">보통</button><button type="button" data-diff="hard" aria-pressed="false">어려움</button></div><section id="huntDetail" aria-live="polite" aria-label="사냥터 정보"></section><small id="huntSummary"></small><small id="character"></small></div><div class="huntStart"><button class="primary" id="start" type="button">입장</button><button id="drill" type="button">60초 연습</button></div>
-<p class="note">PC: WASD / 방향키 / 바닥 클릭, Space · 휴대폰: 화면을 드래그해 이동, 하단 스킬 버튼으로 기술 · 가방에서 장착</p></div><nav id="lobbyNav" hidden><button id="back">뒤로</button><button id="logout">로그아웃</button><button id="fullscreen" type="button" aria-pressed="false">전체 화면</button></nav><small id="fsGuide" role="status" aria-live="polite">주소창 없이 하려면 · Android Chrome: 메뉴 ⋮ → 앱 설치/홈 화면에 추가 · iOS Safari: 공유 → 홈 화면에 추가</small></section></div>
-<div id="inv" class="overlay" role="dialog" aria-modal="true" aria-labelledby="invTitle" hidden></div>
-<div id="dialog" class="overlay" hidden><section class="panel" aria-labelledby="dlgTitle"><span class="eyebrow" id="dlgLabel"></span><h2 id="dlgTitle"></h2><p id="dlgText"></p><nav id="rpgTabs" aria-label="안전지대 메뉴" hidden></nav><div id="dlgButtons" class="loot"></div></section></div>
-<span id="cloudStatus" role="status" style="position:absolute;z-index:3;top:0;left:4px;max-width:65%;background:#141b26;color:#ffe4b4;font-size:12px;pointer-events:none"></span><span id="build">rift-cdr19</span><div id="runtimeError" class="overlay" hidden><section class="panel"><h2>전투가 중단됐어요</h2><p>저장된 장비는 그대로예요. 오류가 다시 나타나면 아래 문구로 멈춘 위치를 찾을 수 있어요.</p><small></small><button id="retry" type="button">게임 다시 열기</button></section></div></main><script src="depth.js?v=rift-cdr19" defer></script><script src="account.js?v=rift-cdr19" defer></script><script src="hunt.js?v=rift-cdr19" defer></script><script src="game.js?v=rift-cdr19" defer></script><script src="rpg.js?v=rift-cdr19" defer></script><script src="inv.js?v=rift-cdr19" defer></script><script type="module" src="hero3d.mjs?v=rift-cdr19"></script></body></html>
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/Web.loader.js";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/Web.data",
+        frameworkUrl: buildUrl + "/Web.framework.js",
+        codeUrl: buildUrl + "/Web.wasm",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "LocalPlaytest",
+        productName: "NightRiftPlaytest",
+        productVersion: "0.1.0-goblin",
+        showBanner: unityShowBanner,
+        // errorHandler: function(err, url, line) {
+        //    alert("error " + err + " occurred at line " + line);
+        //    // Return 'true' if you handled this error and don't want Unity
+        //    // to process it further, 'false' otherwise.
+        //    return true;
+        // },
+      };
+
+      // By default, Unity keeps WebGL canvas render target size matched with
+      // the DOM size of the canvas element (scaled by window.devicePixelRatio)
+      // Set this to false if you want to decouple this synchronization from
+      // happening inside the engine, and you would instead like to size up
+      // the canvas DOM size and WebGL render target sizes yourself.
+      // config.matchWebGLToCanvasSize = false;
+
+      // If you would like all file writes inside Unity Application.persistentDataPath
+      // directory to automatically persist so that the contents are remembered when
+      // the user revisits the site the next time, uncomment the following line:
+      // config.autoSyncPersistentDataPath = true;
+      // This autosyncing is currently not the default behavior to avoid regressing
+      // existing user projects that might rely on the earlier manual
+      // JS_FileSystem_Sync() behavior, but in future Unity version, this will be
+      // expected to change.
+
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        // Mobile device style: fill the whole browser client area with the game canvas:
+
+        var meta = document.createElement('meta');
+        meta.name = 'viewport';
+        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
+        document.getElementsByTagName('head')[0].appendChild(meta);
+        document.querySelector("#unity-container").className = "unity-mobile";
+        canvas.className = "unity-mobile";
+
+        // To lower canvas resolution on mobile devices to gain some
+        // performance, uncomment the following line:
+        // config.devicePixelRatio = 1;
+
+
+      } else {
+        // Desktop style: Render the game canvas in a window that can be maximized to fullscreen:
+        canvas.style.width = "1280px";
+        canvas.style.height = "720px";
+      }
+
+      document.querySelector("#unity-loading-bar").style.display = "block";
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = () => {
+        createUnityInstance(canvas, config, (progress) => {
+          document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
+              }).then((unityInstance) => {
+                document.querySelector("#unity-loading-bar").style.display = "none";
+                document.querySelector("#unity-fullscreen-button").onclick = () => {
+                  unityInstance.SetFullscreen(1);
+                };
+
+              }).catch((message) => {
+                alert(message);
+              });
+            };
+
+      document.body.appendChild(script);
+
+    </script>
+  </body>
+</html>

@@ -1,133 +1,66 @@
-<!DOCTYPE html>
-<html lang="en-us">
-  <head><base href="./unity-0.1.0-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=unity-goblin01"><link rel="apple-touch-icon" href="../art/app-icon.svg">
-    <meta charset="utf-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity Web Player | NightRiftPlaytest</title>
-    <link rel="shortcut icon" href="TemplateData/favicon.ico">
-    <link rel="stylesheet" href="TemplateData/style.css">
-  </head>
-  <body>
-    <div id="unity-container" class="unity-desktop">
-      <canvas id="unity-canvas" width=1280 height=720 tabindex="-1"></canvas>
-      <div id="unity-loading-bar">
-        <div id="unity-logo"></div>
-        <div id="unity-progress-bar-empty">
-          <div id="unity-progress-bar-full"></div>
-        </div>
-      </div>
-      <div id="unity-warning"> </div>
-      <div id="unity-footer">
-        <div id="unity-logo-title-footer"></div>
-        <div id="unity-fullscreen-button"></div>
-        <div id="unity-build-title">NightRiftPlaytest</div>
-      </div>
-    </div>
-    <script>
-      var canvas = document.querySelector("#unity-canvas");
-
-      // Shows a temporary message banner/ribbon for a few seconds, or
-      // a permanent error message on top of the canvas if type=='error'.
-      // If type=='warning', a yellow highlight color is used.
-      // Modify or remove this function to customize the visually presented
-      // way that non-critical warnings and error messages are presented to the
-      // user.
-      function unityShowBanner(msg, type) {
-        var warningBanner = document.querySelector("#unity-warning");
-        function updateBannerVisibility() {
-          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
-        }
-        var div = document.createElement('div');
-        div.innerHTML = msg;
-        warningBanner.appendChild(div);
-        if (type == 'error') div.style = 'background: red; padding: 10px;';
-        else {
-          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
-          setTimeout(function() {
-            warningBanner.removeChild(div);
-            updateBannerVisibility();
-          }, 5000);
-        }
-        updateBannerVisibility();
-      }
-
-      var buildUrl = "Build";
-      var loaderUrl = buildUrl + "/Web.loader.js";
-      var config = {
-        arguments: [],
-        dataUrl: buildUrl + "/Web.data",
-        frameworkUrl: buildUrl + "/Web.framework.js",
-        codeUrl: buildUrl + "/Web.wasm",
-        streamingAssetsUrl: "StreamingAssets",
-        companyName: "LocalPlaytest",
-        productName: "NightRiftPlaytest",
-        productVersion: "0.1.0-goblin",
-        showBanner: unityShowBanner,
-        // errorHandler: function(err, url, line) {
-        //    alert("error " + err + " occurred at line " + line);
-        //    // Return 'true' if you handled this error and don't want Unity
-        //    // to process it further, 'false' otherwise.
-        //    return true;
-        // },
-      };
-
-      // By default, Unity keeps WebGL canvas render target size matched with
-      // the DOM size of the canvas element (scaled by window.devicePixelRatio)
-      // Set this to false if you want to decouple this synchronization from
-      // happening inside the engine, and you would instead like to size up
-      // the canvas DOM size and WebGL render target sizes yourself.
-      // config.matchWebGLToCanvasSize = false;
-
-      // If you would like all file writes inside Unity Application.persistentDataPath
-      // directory to automatically persist so that the contents are remembered when
-      // the user revisits the site the next time, uncomment the following line:
-      // config.autoSyncPersistentDataPath = true;
-      // This autosyncing is currently not the default behavior to avoid regressing
-      // existing user projects that might rely on the earlier manual
-      // JS_FileSystem_Sync() behavior, but in future Unity version, this will be
-      // expected to change.
-
-      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-        // Mobile device style: fill the whole browser client area with the game canvas:
-
-        var meta = document.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
-        document.getElementsByTagName('head')[0].appendChild(meta);
-        document.querySelector("#unity-container").className = "unity-mobile";
-        canvas.className = "unity-mobile";
-
-        // To lower canvas resolution on mobile devices to gain some
-        // performance, uncomment the following line:
-        // config.devicePixelRatio = 1;
-
-
-      } else {
-        // Desktop style: Render the game canvas in a window that can be maximized to fullscreen:
-        canvas.style.width = "1280px";
-        canvas.style.height = "720px";
-      }
-
-      document.querySelector("#unity-loading-bar").style.display = "block";
-
-      var script = document.createElement("script");
-      script.src = loaderUrl;
-      script.onload = () => {
-        createUnityInstance(canvas, config, (progress) => {
-          document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
-              }).then((unityInstance) => {
-                document.querySelector("#unity-loading-bar").style.display = "none";
-                document.querySelector("#unity-fullscreen-button").onclick = () => {
-                  unityInstance.SetFullscreen(1);
-                };
-
-              }).catch((message) => {
-                alert(message);
-              });
-            };
-
-      document.body.appendChild(script);
-
-    </script>
-  </body>
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10131d">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.webmanifest?v=unity-goblin01">
+<link rel="apple-touch-icon" href="./art/app-icon.svg">
+<title>밤의 균열</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse at 50% 32%,#293651,#10131d 70%);color:#fff6df;font:16px system-ui,sans-serif}
+main{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:max(12px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
+article{width:min(100%,390px);text-align:center}
+small{color:#ffd399;font-weight:700;letter-spacing:.32em}
+h1{margin:4px 0 16px;font-size:38px;letter-spacing:-2px}
+h2{font-size:21px;margin:0 0 14px}
+.scene{position:relative;isolation:isolate;height:clamp(128px,26dvh,210px);background:radial-gradient(circle at 50% 30%,#ffeabe 0 26px,transparent 27px),linear-gradient(#273257,#886080 76%,#34404a 76%,#19242c);border-radius:18px 18px 0 0;overflow:hidden}
+.scene:before,.scene:after{content:"";position:absolute;bottom:12%;height:85%;width:45%;background:url(art/forest_tree_pink.png) center bottom/contain no-repeat;left:-6%;filter:brightness(.62)}
+.scene:after{left:auto;right:-6%;background-image:url(art/forest_tree_orange.png)}
+.scene,img{image-rendering:pixelated}
+img{position:absolute;height:58%;bottom:8%;left:50%;transform:translateX(-50%);filter:drop-shadow(0 5px 2px #10131d88)}
+section{background:#171e2e;padding:20px;border-radius:0 0 18px 18px;border:1px solid #394359}
+button{font:inherit;font-weight:700;cursor:pointer;color:inherit;background:#293349;border:1px solid #45516a;padding:12px 18px;min-height:48px;border-radius:12px;touch-action:manipulation}
+section button{width:100%}
+button+button{margin-top:10px}
+button:disabled{opacity:.6;cursor:wait}
+button:active{filter:brightness(.85)}
+#google{background:white;color:#202532}
+#start{background:#ffce87;color:#301d15}
+p{color:#c0cbde;font-size:14px;margin:10px 0 0;line-height:1.5}
+#mode{color:#ffcf91;margin:0 0 6px}
+#room,iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#10131d}
+#back{position:absolute;top:max(6px,env(safe-area-inset-top));left:max(6px,env(safe-area-inset-left));background:#111927db;font-size:14px}
+@media(max-height:520px) and (min-width:560px){
+article{width:min(100%,700px);display:grid;grid-template-columns:40% 60%;align-items:center}
+header{grid-column:1/-1}h1{font-size:24px;margin:0 0 6px}small{display:none}
+.scene{height:100%;border-radius:16px 0 0 16px}
+section{border-radius:0 16px 16px 0;padding:12px}
+#status{grid-column:1/-1}
+}
+</style>
+<main>
+ <article>
+  <header><small>NIGHT RIFT</small><h1>밤의 균열</h1></header>
+  <div class="scene"><img src="art/forest_hero_idle_front.png" alt="숲의 영웅 미리보기"></div>
+  <section id="login">
+   <h2>모험가 로그인</h2>
+   <button id="google" disabled>Google로 로그인</button>
+   <button id="guest">게스트로 입장</button>
+   <p>로그인 없이도 사냥을 즐길 수 있어요.</p>
+  </section>
+  <section id="lobby" hidden>
+   <p id="mode"></p>
+   <h2>숲의 틈새 · 1인 사냥방</h2>
+   <button id="start">사냥 시작</button>
+   <button id="leave"></button>
+   <p>이번 테스트에서는 기존 진행도를 불러오거나 저장하지 않습니다.</p>
+  </section>
+  <p id="status" role="status">로그인 상태 확인 중…</p>
+ </article>
+</main>
+<div id="room" hidden><button id="back">← 로비로</button></div>
+<script type="module" src="./launcher.js"></script>
 </html>

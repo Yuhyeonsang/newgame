@@ -1,0 +1,5 @@
+NIGHT RIFT (Bam-ui Gyeolyeol)
+0.2.0-polish
+NR-0.2.0-polish
+Unity 6000.3.30f1
+Technical playtest sample (v0.2 polish: Blender chapel props, greatsword chain, dodge, shrine) - not a release

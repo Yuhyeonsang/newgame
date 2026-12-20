@@ -128,7 +128,28 @@ function pickup(){
  });
 }
 function skillName(id){return id==='weapon'?(model[s.gear]?.skill||s.d.skill):SK[id]?.name||'빈 슬롯';}
-function shorter(v){return v*(1-Math.min(.4,attrib().cdr/100));}
+// Single source for cooldown-reduction math and wording. Raw sums may exceed the cap; only CDR_CAP% is ever applied.
+const CDR_CAP=40;
+const CDR_MSG='쿨타임 감소는 최대 '+CDR_CAP+'%까지만 적용돼요. 넘는 수치는 효과가 없어요.';
+const cdrEff=raw=>Math.min(CDR_CAP,Math.max(0,Number(raw)||0));
+// now = current raw aggregate; drop = raw values leaving the build (replaced piece, the same piece's old slot); add = incoming raw value
+function cdrChange(now,drop,add){
+ const rawBefore=now,rawAfter=now-(drop||[]).reduce((a,b)=>a+(b||0),0)+(add||0),before=cdrEff(rawBefore),after=cdrEff(rawAfter);
+ return {rawBefore,rawAfter,before,after,delta:after-before,capped:rawBefore>CDR_CAP||rawAfter>CDR_CAP};
+}
+function cdrText(c){
+ const d=c.delta?' ('+(c.delta>0?'+':'−')+Math.abs(c.delta)+'%p)':' (변화 없음)';
+ return '쿨타임 감소 합계 '+c.rawBefore+'% → '+c.rawAfter+'% · 실제 적용 '+c.before+'% → '+c.after+'%'+d+(c.capped?' · '+CDR_MSG:'');
+}
+function cdrTotalText(raw){return '쿨타임 감소 합계 '+raw+'% · 실제 적용 '+cdrEff(raw)+'%'+(raw>CDR_CAP?' · '+CDR_MSG:'');}
+function cdrLine(slot,g){
+ const val=i=>i?.options?.cdr||0,cur=equippedAt(slot),now=attrib().cdr;
+ if(cur&&cur.uid===g.uid)return now?cdrTotalText(now):null;
+ const old=Object.keys(SLOTS).find(k=>profile.wear[k]===g.uid);
+ const c=cdrChange(now,[val(cur),old&&old!==slot?val(g):0],val(g));
+ return c.rawBefore||c.rawAfter?cdrText(c):null;
+}
+function shorter(v){return v*(1-cdrEff(attrib().cdr)/100);}
 function crowd(radius,arc,push,slow){
  const p=s.p;for(const e of s.en)if(gap(p,e)<radius&&inArc(angle(p,e),p.a,arc)){
   e.slow=Math.max(e.slow,slow);if(e.type==='boss')continue;const [x,y]=norm(e.x-p.x,e.y-p.y);
@@ -245,7 +266,7 @@ function comparePage(slot,g){
  if(!inCamp())return;const cur=equippedAt(slot);
  const worn=Object.keys(SLOTS).find(k=>profile.wear[k]===g.uid),here=cur?.uid===g.uid;
  const level=g.req>Hunt.stat.lv,fit=fits(g,slot);
- const lines=here?['이미 이 부위에 장착 중이에요.']:compareLines(cur,g);
+ const cl=cdrLine(slot,g),lines=[...(here?['이미 이 부위에 장착 중이에요.']:compareLines(cur,g)),...(cl?[cl]:[])];
  const text=['현재 장착: '+(cur?gearTitle(cur):'비어 있음'),'선택 장비: '+gearTitle(g)+' · '+SLOTS[slot]+' · '+(g.req?'착용 Lv.'+g.req:'레벨 제한 없음'),
   ...lines,'— 고유 효과 —','현재: '+uniqueLine(cur),'선택: '+uniqueLine(g)].join('\n');
  const rows=[['비교 닫기','',()=>chooseWear(slot)]];
@@ -303,7 +324,7 @@ for(let i=0;i<6;i++){
  // Drop only the click synthesized from that touch; keyboard (detail 0) and mouse clicks still fire.
  b.addEventListener('click',e=>{if(e?.detail>0&&skipClick>Date.now()){skipClick=0;return;}skipClick=0;fire(i);});
 }
-return {view,wear,unwear,sell,sellMany,spells,reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx,compare:compareLines,uniqueText:u=>uniqueInfo[u]?uniqueInfo[u]+' — '+uniqueDesc[u]:''};
+return {view,wear,unwear,sell,sellMany,spells,reload,equippedAt,gearTitle,get gearCount(){return profile.gear.length;},attrib,drop,pickup,unlockLevel,hud,slots,fire,shorter,cdrCap:CDR_CAP,cdrEff,cdrChange,cdrText,cdrTotalText,cdrLine,updateCD,addTabs,drawLoot,optionText:joined,evadeReward,absorb,killEffect,stepFx,compare:compareLines,uniqueText:u=>uniqueInfo[u]?uniqueInfo[u]+' — '+uniqueDesc[u]:''};
 })();
 
 globalThis.rpgReady=true;

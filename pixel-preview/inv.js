@@ -138,17 +138,27 @@ function rowsFor(it,cur,single){
   return '<tr><th scope="row">'+NAME[k]+'</th><td>'+(cur?a+u:'—')+'</td><td>'+b+u+'</td><td class="'+cls+'">'+txt+'</td></tr>';
  }).join('');
 }
+// Equipped cooldown aggregate: raw sum of worn pieces (weapon included) vs what the game really applies (RPG caps it).
+// A piece already worn elsewhere leaves its old slot first, so it is never counted twice.
+const rawCdr=()=>snap.items.reduce((a,i)=>a+(i.worn?i.stats.cdr||0:0),0);
+function cdrHtml(it,cur,slot,single){
+ const now=rawCdr(),mine=it.stats.cdr||0;
+ if(single||(cur&&cur.uid===it.uid))return now?'<p class="sum cdr">'+esc(RPG.cdrTotalText(now))+'</p>':'';
+ const c=RPG.cdrChange(now,[cur?cur.stats.cdr||0:0,it.worn&&it.worn!==slot?mine:0],mine);
+ return c.rawBefore||c.rawAfter?'<p class="sum cdr">'+esc(RPG.cdrText(c))+'</p>':'';
+}
 function detailHtml(){
  if(st.bulk)return bulkHtml();
  const it=st.sel?byUid(st.sel):null,camp=canAct();
  if(!it){
   const worn=snap.items.filter(i=>i.worn),sum={};
   for(const w of worn)for(const k of ST)if(w.stats[k])sum[k]=(sum[k]||0)+w.stats[k];
-  const line=ST.filter(k=>sum[k]).map(k=>NAME[k]+' +'+sum[k]+unit(k)).join(' · ');
+  const line=ST.filter(k=>sum[k]&&k!=='cdr').map(k=>NAME[k]+' +'+sum[k]+unit(k)).join(' · ');
   const emptySlot=st.slot&&!at(st.slot);
   return '<h3>'+(emptySlot?SLOT_NAME[st.slot]+' · 비어 있음':'장비를 눌러 보세요')+'</h3>'
    +'<p>'+(emptySlot?'이 칸에 맞는 가방 장비 '+snap.items.filter(i=>fits(i,st.slot)).length+'개':'칸이나 가방 아이콘을 누르면 이름·능력치·현재 장비와의 차이가 여기에 나와요.')+'</p>'
-   +'<p class="sum">'+(line?'장착 합계 · '+esc(line):'아직 장착한 장비가 없어요.')+'</p>'+modeNote(camp);
+   +'<p class="sum">'+(line||sum.cdr?'장착 합계'+(line?' · '+esc(line):''):'아직 장착한 장비가 없어요.')+'</p>'
+   +(sum.cdr?'<p class="sum cdr">'+esc(RPG.cdrTotalText(sum.cdr))+'</p>':'')+modeNote(camp);
  }
  const slot=target(it),cur=it.worn?null:at(slot),single=!!it.worn;
  const lock=lockedBy(it);
@@ -157,7 +167,7 @@ function detailHtml(){
  if(!single&&it.group==='ring')h+='<p class="meta">비교·장착 칸 <button type="button" class="mini" data-act="ring" aria-label="비교할 반지 칸 바꾸기">'+SLOT_NAME[slot]+' ⇄</button></p>';
  h+='<table><thead><tr><th></th>'+(single?'<th colspan="3">능력치</th>':'<th>장착 중</th><th>선택</th><th>차이</th>')+'</tr></thead><tbody>'
   +(single?'':'<tr class="who"><th></th><td colspan="3">'+(cur?esc(cur.title):'비어 있는 '+SLOT_NAME[slot]+' 칸')+' → '+esc(it.name)+'</td></tr>')
-  +rowsFor(it,cur,single)+'</tbody></table>';
+  +rowsFor(it,cur,single)+'</tbody></table>'+cdrHtml(it,cur,slot,single);
  if(it.note)h+='<p class="note2">'+esc(it.note)+'</p>';
  if(!camp)h+=modeNote(false);
  h+='<div class="acts">';

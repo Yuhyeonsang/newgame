@@ -45,3 +45,90 @@ article{display:grid;grid-template-columns:43% 57%}
 h1{margin-top:32px}
 }
 @media(max-height:480px){section{padding:10px;gap:6px}header{padding:2px}.scene{min-height:230px}#hero{scale:1}h1{margin-top:10px}}
+
+/* Camp */
+svg{width:27px;height:27px;vertical-align:middle;shape-rendering:crispEdges;filter:drop-shadow(0 2px #101427)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+header,footer{font-size:11px;padding:3px;margin:0}
+header small{font:11px monospace}
+.game{display:grid;position:relative;grid-template-columns:100%;grid-template-rows:auto 1fr auto auto;height:clamp(620px,calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),850px);background:#151c30}
+.game #panel{display:contents}
+.profile,nav,.content{display:grid;align-items:center;gap:7px;padding:9px;background:linear-gradient(#283958,#172036);font-size:13px}
+.profile{grid-row:1;grid-template-columns:minmax(0,1fr) auto auto;border-bottom:2px solid #937554}
+.profile strong{display:inline-block;vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:calc(100% - 64px);font-size:16px}
+.profile small{display:block;font-size:11px}
+.profile progress{margin:2px 0;height:7px}
+.profile>b{background:#10192b;padding:4px;border-radius:6px;font-size:11px}
+.profile svg{width:18px;height:18px}
+#leave{font-size:11px;padding:4px;min-height:44px}
+nav{grid-row:4;grid-template-columns:repeat(4,1fr);border-top:1px solid #907452;padding:4px}
+nav button,aside button,.slot{font-size:12px;padding:3px}
+nav button{background:none;border-color:transparent;color:#bac9dc}
+nav button[aria-pressed=true]{color:#ffdf98;background:linear-gradient(#77553e88,#3d3340)}
+nav svg,aside svg,.slot svg{display:block;margin:auto}
+.game .scene{grid-area:2/1;height:auto;min-height:0;container-type:size;background:radial-gradient(circle at 50% 24%,#ffefc8 0 9cqw,#ffd98766 9.3cqw,transparent 25cqw),linear-gradient(#242857,#8e6587 35%,#ffab79 60%,#533858 61%,#282941 79%,#141c30)}
+.game .scene:before{background-size: auto min(80cqh,71cqw);background-position:calc(50% - 46cqw) 75%,calc(50% + 46cqw) 73%;filter:brightness(.78)}
+.game .scene:after{background-size:auto 44%;background-position:20% 69%,80% 68%;opacity:.5}
+.game h1{font-size:17px;color:#fff4ce;margin:12px auto;text-shadow:0 2px 3px #100821}
+.game #hero{--size:min(90cqw,80cqh);width:var(--size);height:var(--size);bottom:calc(22% - var(--size)*.22);scale:1}
+.game #hero:before{left:17%;width:66%;bottom:14%;height:16%;background:radial-gradient(ellipse,#1c122e 18%,#695271 20% 51%,#ffca7b 53% 55%,#554861 57% 64%,#ac8591 65%);box-shadow:0 5px #574057,0 11px #30253d,0 16px 12px #100d20aa}
+.game #hero:after{content:"";position:absolute;inset:20% 0 auto;height:4px;width:4px;background:#fff0ad;box-shadow:3cqw 23cqh #ffca6b,74cqw 6cqh #fffab9,68cqw 30cqh #ffcf71,16cqw 12cqh #fff7bc,53cqw -5cqh #fff1a4;filter:drop-shadow(0 0 4px gold)}
+.content{grid-area:3/1;font-size:14px;padding:12px}
+[data-page=lobby] .content{grid-area:2/1;z-index:1;display:flex;justify-content:center;align-items:end;background:linear-gradient(transparent 72%,#111a30)}
+[data-page=lobby] #hero{bottom:calc(32% - var(--size)*.22)}
+aside{position:absolute;top:12%;left:9px;display:grid;gap:8px;width:55px}
+aside button,.slot{background:#172440ec;border-color:#b68e63;box-shadow:0 3px #100f23}
+.camp{width:90%;text-align:center}
+#hunt.primary{font-size:20px;min-height:52px;letter-spacing:.06em}
+.badges{display:flex;justify-content:center;align-items:center;gap:5px;margin-bottom:9px;min-height:32px;color:#e0dcef;font-size:12px;text-shadow:0 2px 2px #000}
+.badges>span{background:#1c2239;border:1px solid #a48259;border-radius:6px}
+.rack{position:absolute;inset:85px 10px auto;display:grid;grid-template-columns:58px 58px;justify-content:space-between;gap:5px}
+.slot{min-height:51px;font-size:11px}
+.slot:nth-child(-n+4){grid-column:1}
+.slot:nth-child(5){grid-area:1/2}
+.slot:nth-child(6){grid-area:2/2}
+.slot:nth-child(7){grid-area:3/2}
+.empty svg{opacity:.55}
+.empty{color:#c5cada;border-style:dashed;border-color:#8b93a8}
+.worn{position:relative;background:#194454;border-color:#56cdba}
+.worn:after{content:"✓";position:absolute;right:2px;top:0;color:#85ffcd;font-size:12px}
+.content [aria-pressed=true]{outline:2px solid #ffcd70;outline-offset:-2px}
+.grid,.values{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:6px 0}
+.grid>*{background:#101a30;border:1px solid #435272;border-radius:7px;padding:2px;min-height:44px}
+.grid svg{display:block;margin:auto;width:25px;height:25px}
+.grid button span{display:block;font-size:11px;line-height:13px;color:#fff0cf}
+.detail{background:#111a2e;padding:7px 10px;border-radius:8px;min-height:132px;font-size:13px}
+.detail button{width:70px;font-size:14px}
+.detail small,.values{font-size:12px}
+.values{grid-template-columns:auto auto}
+em{font-style:normal}
+.up{color:#69e6bd}
+.down{color:#ff998a}
+[data-page=info] .game{min-height:680px}
+[data-page=info] #hero{--size:min(76cqw,88cqh)}
+@media(min-width:760px),(orientation:landscape) and (min-width:600px){
+.game{grid-template-columns:46% 54%;grid-template-rows:auto 1fr auto;height:clamp(330px,calc(100dvh - 76px),640px)}
+.profile,nav{grid-column:1/-1}
+nav{grid-row:3}
+.game .content,[data-page=lobby] .content{grid-area:2/2;align-content:center}
+[data-page=lobby] .content{display:grid;justify-items:center;justify-content:stretch;background:#19243a}
+aside{position:static;width:90%;grid-template-columns:1fr 1fr}
+[data-page=lobby] #hero{bottom:calc(22% - var(--size)*.22)}
+[data-page=info] .game{min-height:442px}
+.rack{right:55%;left:5px;grid-template-columns:51px 51px}
+}
+@media(orientation:landscape) and (max-height:510px){
+body:not(.play){padding-block:0}
+header{display:none}
+.game{height:calc(100dvh - 25px)}
+.profile,nav,.content{padding:3px}
+nav svg{display:inline;margin-right:4px}
+.rack{top:62px;gap:2px}
+.slot{min-height:45px}
+.slot svg{height:21px}
+[data-page=info] .game{min-height:330px}
+.detail{min-height:0;padding:3px}
+.grid,.values{margin:2px 0;gap:2px}
+.drop img{width:32px}
+.drop p{font-size:11px}
+}

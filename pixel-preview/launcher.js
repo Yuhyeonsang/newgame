@@ -8,7 +8,59 @@ const selected=s=>s?.roster?.characters.find(c=>c.characterId===s.roster.selecte
 const active=s=>s && s===session && (!s.uid || auth?.uid()===s.uid);
 const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
-const names=ids=>ids.map(id=>gear[id]).join(' · ')||'없음';
+
+let focusItem, catalog;
+fetch('./unity-0.1.6-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+  const entries=Object.fromEntries(data.gear.map(g=>[g.id,g]));
+  if(Object.keys(gear).every(id=>entries[id]))catalog=entries;
+}).catch(()=>{}).finally(()=>{if(page==='info')render()});
+
+const slots=[
+ ['무기','gs_basic','gun_basic'],['상의','torso_leather'],['바지','pants_leather'],['신발','shoes_leather'],
+ ['목걸이','necklace_fang'],['귀걸이','earring_green'],['반지','ring_copper']
+];
+const slotOf=id=>slots.find(row=>row.includes(id));
+const iconPaths={
+  gs_basic:'<path fill="#c6ebff" d="M12 1h3v4L7 13 3 9z"/><path fill="#fff" d="M13 2h1v1L6 11H5z"/><path fill="#ffb846" d="M2 7h2l5 5v2H7l-2-2-3 3H1v-2l3-3H2z"/>',
+  gun_basic:'<path fill="#aec7de" d="M1 3h14v5H6v3H3V7H1z"/><path fill="#62455b" d="M3 6h12v2H9v3H5V9h2V8H3z"/><path fill="#ffa457" d="M3 7h4l-2 7H1zM11 3h2v3h-2z"/>',
+  torso_leather:'<path fill="#a95739" d="M5 1h2v2h2V1h2v2h3v4h-2v8H4V7H2V3h3z"/><path fill="#f59b58" d="M2 3h3v2H2zM11 3h3v2h-3zM5 4h2v2h2V4h2v3H9v2H7V7H5z"/><path fill="#522c39" d="M4 10h8v3H4z"/><path fill="#ffd760" d="M7 10h2v3H7z"/>',
+  pants_leather:'<path fill="#866288" d="M3 2h10v12H9V8H7v6H3z"/><path fill="#cfa5a1" d="M3 5h2v7H3zM9 7h2v5H9z"/><path fill="#faad56" d="M3 2h10v2H3z"/>',
+  shoes_leather:'<path fill="#c37446" d="M2 2h5v6h2v4H1V8h1zM9 4h5v6h1v4H8v-4h1z"/><path fill="#ffd284" d="M2 2h5v2H2zM9 4h5v2H9zM1 9h3v2H1zM8 11h4v2H8z"/>',
+  necklace_fang:'<path fill="#eda749" d="M1 2h2v5h2v2h6V7h2V2h2v6h-2v2H3V8H1z"/><path fill="#fff1cd" d="M5 8h6v3H9v2H7v2H6z"/>',
+  earring_green:'<path fill="#ffc357" d="M5 1h6v2H5zM5 3h2v4H5zM9 3h2v4H9z"/><path fill="#2dde98" d="M6 6h4v2h2v5h-2v2H6v-2H4V8h2z"/><path fill="#bfffee" d="M6 8h2v4H6z"/>',
+  ring_copper:'<path fill="#ed8945" d="M4 4h8v2H4zM2 6h3v6H2zM11 6h3v6h-3zM4 12h8v2H4z"/><path fill="#ffda78" d="M5 1h6v5H5z"/><path fill="#ff735c" d="M7 2h2v3H7z"/>',
+  coin:'<path fill="#e68c27" d="M4 2h8v2h2v8h-2v2H4v-2H2V4h2z"/><path fill="#ffe66b" d="M4 4h8v8H4z"/><path fill="#f69a31" d="M7 5h2v6H7z"/>',
+  people:'<path fill="#79bce8" d="M10 4h4v5h-4zM9 10h6v4H9z"/><path fill="#ffe2a4" d="M3 2h6v6H3zM1 9h10v5H1z"/>',
+  home:'<path fill="#ffe3ad" d="M3 7h10v7H9v-4H7v4H3z"/><path fill="#ea7958" d="M1 7l7-6 7 6v2L8 4 1 9z"/>'
+};
+const icon=id=>'<svg aria-hidden="true" viewBox="0 0 16 16">'+iconPaths[id]+'</svg>';
+
+function inventory(c){
+  const item=focusItem, owned=c.bag.includes(item), worn=c.equipped.includes(item);
+  const slot=slotOf(item), current=c.equipped.find(id=>slot.includes(id));
+  const cells=slots.map(([label,...ids],i)=>{
+    const equipped=ids.find(id=>c.equipped.includes(id));
+    const id=equipped||ids.find(id=>c.bag.includes(id))||ids[0];
+    return '<button data-item="'+id+'" class="slot '+(equipped?'worn':'empty')+'" aria-pressed="'+(slot===slots[i])+'">'+
+      icon(id)+(equipped?gear[id].split(' ').pop():label+' · 빈칸')+'</button>';
+  });
+  const bag=c.bag.map(id=>'<button data-item="'+id+'" aria-label="'+gear[id]+'" aria-pressed="'+(owned&&id===item)+'" class="'+
+    (c.equipped.includes(id)?'worn':'')+'">'+icon(id)+'<span>'+gear[id].split(' ').pop()+'</span></button>');
+  const stats={atk:'공격',def:'방어',hp:'체력',speed:'이속',damage:'피해',cooldown:'간격(초)',range:'사거리',knock:'넉백'};
+  const comparison=catalog&&owned?Object.entries(stats).map(([key,name])=>{
+    const a=catalog[current]?.[key]||0,b=catalog[item][key],d=Number((b-a).toFixed(3));
+    if(!a&&!b)return '';
+    return '<span>'+name+' '+(current&&!worn?a+' → ':'')+b+
+      (d?' <em class="'+((key==='cooldown'?-d:d)>0?'up':'down')+'">('+(d>0?'+':'')+d+')</em>':'')+'</span>';
+  }).join(''):'';
+  return '<div class="rack">'+cells.join('')+'</div><div class="pack"><div class="row"><b>가방 '+bag.length+'/8</b><small>장착 '+c.equipped.length+'/7 · 처치 '+c.kills+'</small></div>'+
+    '<div class="grid">'+bag.join('')+'<i></i>'.repeat(8-bag.length)+'</div>'+
+    '<div class="detail"><div class="row"><strong>'+slot[0]+' · '+(owned?gear[item]:'비어 있음')+'</strong>'+
+    (owned&&!worn?button('equip',current?'교체':'장착',true):worn?'<b>✓ 장착 중</b>':'')+'</div>'+
+    (owned?(!worn?'<small>현재 '+(gear[current]||'빈 슬롯')+' → '+gear[item]+'</small>':'')+
+    '<div class="values">'+(comparison||'능력치 정보를 불러올 수 없습니다.')+'</div>':'고블린 숲에서 장비를 획득하세요.')+'</div></div>';
+}
+
 
 function status(){
   const s=session;
@@ -23,13 +75,17 @@ function sprite(type){
   if(worn.includes('pants_leather'))layers.push('pants');
   if(worn.includes('shoes_leather'))layers.push('shoes');
   if(worn.includes('torso_leather'))layers.push('armor');
-  layers.push(worn.includes('gun_basic')?'gun':worn.includes('gs_basic')?'greatsword':type);
+  if(worn.includes('gun_basic'))layers.push('gun');
+  else if(worn.includes('gs_basic'))layers.push('greatsword');
+  else if(page==='create'||page==='login')layers.push(type);
   $('hero').innerHTML=layers.map(layer=>`<img alt="" src="art/hero_${layer}_south_idle.png">`).join('');
 }
 function render(next=page){
-  if(next!==page && page==='lobby' && ['maps','select','info'].includes(next) && !history.state?.forestMenu)
+  if(next!==page && page==='lobby' && ['maps','select','info','social'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
+  if(next==='info'&&page!==next)focusItem=selected(session).bag[0]||'gs_basic';
   page=next;
+  document.querySelector('main').setAttribute('data-page',page);
   const s=session,c=selected(s),list=s?.roster?.characters;
   sprite(page==='create'?job:c?.job||'greatsword');
   const leave=button('leave',s?.uid?'로그아웃':'로그인 화면');
@@ -52,23 +108,26 @@ function render(next=page){
       <p>생성 후 이름과 직업은 변경할 수 없습니다.</p>
       ${button('create','생성하고 입장',true)}</form>`+(c?button('switch','목록으로'):leave);break;
     case 'lobby':
-      html=`<p>◆ 숲의 야영지 · 대기 중</p><h2>${c.name} <b>Lv.${c.level}</b></h2>
-      <div class="stats">${jobs[c.job]} · 경험치 ${c.xp}/${nextXp(c.level)} · <b>${c.gold} 골드</b>
-      <progress aria-label="경험치" value="${c.xp}" max="${nextXp(c.level)}"></progress>
-      <p>장착 · ${names(c.equipped)}</p></div>
-      <div class="row">${button('info','정보 · 장비')}${button('switch','캐릭터 선택')}</div>
-      <div class="row">${['친구','파티','PvP'].map(x=>`<button disabled>${x}<small>준비 중</small></button>`).join('')}</div>`+
-        button('hunt','사냥터 선택  ›',true)+leave;break;
-    case 'info':
-      html=`<h2>${c.name} · ${jobs[c.job]}</h2><p>Lv.${c.level} · 경험치 ${c.xp} · 처치 ${c.kills} · ${c.gold} 골드</p>
-      <b>장착 장비</b><div class="stats">${names(c.equipped)}</div>
-      <b>가방</b><div class="stats">${names(c.bag)}</div><p>고블린 숲에서 얻은 장비만 표시합니다.</p>`+back;break;
+      html='<aside>'+button('switch',icon('people')+'캐릭터')+button('info',icon('torso_leather')+'장비')+'</aside>'+
+        '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span title="'+gear[id]+'">'+icon(id)+'<span class="sr">'+gear[id]+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
+        button('hunt',icon('gs_basic')+'사냥터 선택  ›',true)+'</div>';break;
+    case 'info':html=inventory(c);break;
+    case 'social':html='<h2>소셜</h2>'+['친구','파티','PvP'].map(x=>'<button disabled>'+x+' · 준비 중</button>').join('');break;
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
       html='<h2>고블린 숲</h2><b>몬스터별 획득 가능 장비</b>'+
         [['melee','전사',[0,1,2,3,4]],['archer','궁수',[0,1,4,5]],['mage','마법사',[6,7,5]]].map(([id,title,items])=>
           `<div class="drop"><img alt="" src="art/goblin_${id}_south_idle.png"><div>고블린 ${title}<p>${items.map(i=>Object.values(gear)[i]).join(' · ')}</p></div></div>`).join('')+
         button('start','사냥 시작',true)+back;break;
+  }
+  const tab={lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
+  document.querySelector('article').className=tab?'game':'';
+  if(tab){
+    const profileBar='<div class="profile"><div><strong>'+c.name+'</strong> <b>Lv.'+c.level+'</b><small>'+jobs[c.job]+' · XP '+c.xp+'/'+nextXp(c.level)+'</small>'+
+      '<progress aria-label="경험치" value="'+c.xp+'" max="'+nextXp(c.level)+'"></progress></div><b>'+icon('coin')+c.gold+' 골드</b>'+leave+'</div>';
+    const nav=[['home','홈','home'],['info','장비','torso_leather'],['hunt','사냥','gs_basic'],['social','소셜','people']];
+    html=profileBar+'<div class="content">'+html.replace(back,'')+'</div><nav>'+nav.map(([id,label,img])=>
+      '<button id="'+(page==='lobby'&&['hunt','info'].includes(id)?'tab-'+id:id)+'" aria-pressed="'+(tab===id)+'">'+icon(img)+label+'</button>').join('')+'</nav>';
   }
   $('panel').innerHTML=html;
   if($('google')) $('google').disabled=!ready;
@@ -166,7 +225,7 @@ function enter(){
   else history.pushState({hunt:true},'');
   frame=document.createElement('iframe');
   frame.title='고블린 숲';
-  frame.src='./hunt.html';
+  frame.src='./hunt.html?v=016-goblin';
   document.querySelector('main').hidden=true;
   $('back').hidden=false;
   document.body.classList.add('play');
@@ -240,7 +299,15 @@ $('panel').onclick=async e=>{
     if(ok&&active(s)&&page==='forest'&&!frame)enter();
     return;
   }
-  const next={switch:'select',add:'create',home:'lobby',info:'info',hunt:'maps',forest:'forest'}[id];
+  if(page==='info'){
+    const c=selected(s);
+    if(target.dataset?.item){focusItem=target.dataset.item;return render()}
+    if(id==='equip'&&c.bag.includes(focusItem)&&!c.equipped.includes(focusItem)){
+      c.equipped=c.equipped.filter(x=>slotOf(x)!==slotOf(focusItem)).concat(focusItem);
+      change(s,true);return render();
+    }
+  }
+  const next={'tab-hunt':'maps','tab-info':'info',social:'social',switch:'select',add:'create',home:'lobby',info:'info',hunt:'maps',forest:'forest'}[id];
   if(next)render(next);
 };
 

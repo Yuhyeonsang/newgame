@@ -1,5 +1,5 @@
-import {connect} from './auth.js';
-import {profile,decode,merge,gear,jobs,validName,nextXp} from './forest.js';
+import {connect} from './auth.js?v=017-goblin';
+import {transfer,profile,decode,merge,gear,jobs,validName,nextXp} from './forest.js?v=017-goblin';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -9,10 +9,10 @@ const active=s=>s && s===session && (!s.uid || auth?.uid()===s.uid);
 const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
-let focusItem, catalog;
-fetch('./unity-0.1.6-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+let focusItem, catalog, inStorage=false;
+fetch('./unity-0.1.7-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   const entries=Object.fromEntries(data.gear.map(g=>[g.id,g]));
-  if(Object.keys(gear).every(id=>entries[id]))catalog=entries;
+  if(data.game.version==='0.1.7-goblin'&&Object.keys(gear).every(id=>entries[id]))catalog=entries;
 }).catch(()=>{}).finally(()=>{if(page==='info')render()});
 
 const slots=[
@@ -36,31 +36,38 @@ const iconPaths={
 const icon=id=>'<svg aria-hidden="true" viewBox="0 0 16 16">'+iconPaths[id]+'</svg>';
 
 function inventory(c){
-  const item=focusItem, owned=c.bag.includes(item), worn=c.equipped.includes(item);
-  const slot=slotOf(item), current=c.equipped.find(id=>slot.includes(id));
+  const list=inStorage?c.storage:c.bag;
+  if(!list.includes(focusItem))focusItem=list[0];
+  const item=focusItem, owned=!!item, worn=c.equipped.includes(item);
+  const slot=slotOf(item), current=c.equipped.find(id=>slot?.includes(id));
   const cells=slots.map(([label,...ids],i)=>{
     const equipped=ids.find(id=>c.equipped.includes(id));
-    const id=equipped||ids.find(id=>c.bag.includes(id))||ids[0];
-    return '<button data-item="'+id+'" class="slot '+(equipped?'worn':'empty')+'" aria-pressed="'+(slot===slots[i])+'">'+
-      icon(id)+(equipped?gear[id].split(' ').pop():label+' · 빈칸')+'</button>';
+    const id=equipped||ids.find(id=>c.bag.includes(id)||c.storage.includes(id));
+    return '<button '+(id?'data-item="'+id+'"':'disabled')+' class="slot '+(equipped?'worn':'empty')+'" aria-pressed="'+(slot===slots[i])+'">'+
+      icon(id||ids[0])+label+'</button>';
   });
-  const bag=c.bag.map(id=>'<button data-item="'+id+'" aria-label="'+gear[id]+'" aria-pressed="'+(owned&&id===item)+'" class="'+
-    (c.equipped.includes(id)?'worn':'')+'">'+icon(id)+'<span>'+gear[id].split(' ').pop()+'</span></button>');
-  const stats={atk:'공격',def:'방어',hp:'체력',speed:'이속',damage:'피해',cooldown:'간격(초)',range:'사거리',knock:'넉백'};
+  const bag=list.map(id=>'<button data-item="'+id+'" aria-label="'+gear[id]+'" aria-pressed="'+(owned&&id===item)+'" class="'+
+    (c.equipped.includes(id)?'worn':'')+'">'+icon(id)+'<span>'+gear[id]+'</span></button>');
+  const stats={atk:'공격',def:'방어',hp:'체력',speed:'이속%',damage:'피해',cooldown:'간격(초)',range:'사거리',knock:'넉백'};
   const comparison=catalog&&owned?Object.entries(stats).map(([key,name])=>{
     const a=catalog[current]?.[key]||0,b=catalog[item][key],d=Number((b-a).toFixed(3));
     if(!a&&!b)return '';
-    return '<span>'+name+' '+(current&&!worn?a+' → ':'')+b+
+    return '<span>'+name+' '+(!worn?a+' → ':'')+b+
       (d?' <em class="'+((key==='cooldown'?-d:d)>0?'up':'down')+'">('+(d>0?'+':'')+d+')</em>':'')+'</span>';
   }).join(''):'';
-  return '<div class="rack">'+cells.join('')+'</div><div class="pack"><div class="row"><b>가방 '+bag.length+'/8</b><small>장착 '+c.equipped.length+'/7 · 처치 '+c.kills+'</small></div>'+
-    '<div class="grid">'+bag.join('')+'<i></i>'.repeat(8-bag.length)+'</div>'+
-    '<div class="detail"><div class="row"><strong>'+slot[0]+' · '+(owned?gear[item]:'비어 있음')+'</strong>'+
-    (owned&&!worn?button('equip',current?'교체':'장착',true):worn?'<b>✓ 장착 중</b>':'')+'</div>'+
-    (owned?(!worn?'<small>현재 '+(gear[current]||'빈 슬롯')+' → '+gear[item]+'</small>':'')+
-    '<div class="values">'+(comparison||'능력치 정보를 불러올 수 없습니다.')+'</div>':'고블린 숲에서 장비를 획득하세요.')+'</div></div>';
+  const actions=inStorage?button('move','가방으로 찾기',true):
+    worn?'<button disabled>장착 중 · 창고 보관 불가</button>':
+    button('equip',current?'교체':'장착',true)+button('move','창고에 맡기기');
+  return `<div class="rack">${cells.join('')}</div><div class="pack">
+    <div class="row"><button id="bag" aria-pressed="${!inStorage}">가방 · ${c.bag.length}</button>
+    <button id="storage" aria-pressed="${inStorage}">창고 · ${c.storage.length}</button></div>
+    ${owned?`<div class="grid">${bag.join('')}</div>
+    <div class="detail"><strong>${slot[0]} · ${worn?'장착 중':(gear[current]||'빈칸')} → ${gear[item]}</strong>
+    <div class="values">${comparison||'능력치 정보를 불러올 수 없습니다.'}</div>
+    <div class="row">${actions}</div></div>`:
+    '<div class="detail">창고가 비어 있습니다.<br>가방에서 미장착 장비를 골라 맡기세요.</div>'}
+    </div>`;
 }
-
 
 function status(){
   const s=session;
@@ -83,7 +90,7 @@ function sprite(type){
 function render(next=page){
   if(next!==page && page==='lobby' && ['maps','select','info','social'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
-  if(next==='info'&&page!==next)focusItem=selected(session).bag[0]||'gs_basic';
+  if(next==='info'&&page!==next){inStorage=false;focusItem=selected(session).bag[0]}
   page=next;
   document.querySelector('main').setAttribute('data-page',page);
   const s=session,c=selected(s),list=s?.roster?.characters;
@@ -125,7 +132,7 @@ function render(next=page){
   if(tab){
     const profileBar='<div class="profile"><div><strong>'+c.name+'</strong> <b>Lv.'+c.level+'</b><small>'+jobs[c.job]+' · XP '+c.xp+'/'+nextXp(c.level)+'</small>'+
       '<progress aria-label="경험치" value="'+c.xp+'" max="'+nextXp(c.level)+'"></progress></div><b>'+icon('coin')+c.gold+' 골드</b>'+leave+'</div>';
-    const nav=[['home','홈','home'],['info','장비','torso_leather'],['hunt','사냥','gs_basic'],['social','소셜','people']];
+    const nav=[['home','홈','home'],['info','가방·창고','torso_leather'],['hunt','사냥','gs_basic'],['social','소셜','people']];
     html=profileBar+'<div class="content">'+html.replace(back,'')+'</div><nav>'+nav.map(([id,label,img])=>
       '<button id="'+(page==='lobby'&&['hunt','info'].includes(id)?'tab-'+id:id)+'" aria-pressed="'+(tab===id)+'">'+icon(img)+label+'</button>').join('')+'</nav>';
   }
@@ -204,18 +211,21 @@ async function flush(s){
   return ok;
 }
 
-window.RiftForestLoad=()=>active(session)&&frame?.isConnected?JSON.stringify(selected(session)):'';
-window.RiftForestSave=p=>{
+const matchingFrame=(version,source)=>version==='017'&&frame?.isConnected&&source===frame.contentWindow;
+window.RiftForestLoad=(version,source)=>active(session)&&matchingFrame(version,source)?JSON.stringify(selected(session)):'';
+window.RiftForestSave=(p,version,source)=>{
   const s=session;
-  if(!active(s)||!frame?.isConnected||s.leaving)return false;
+  if(!active(s)||!matchingFrame(version,source)||!Array.isArray(p?.storage)||s.leaving)return false;
   try{
     const current=selected(s);
     const next=profile(p,current);
+    if([...current.bag,...current.storage].some(id=>!next.bag.includes(id)&&!next.storage.includes(id)))return false;
     if(next.level<current.level || next.kills<current.kills ||
       (next.level===current.level && next.xp<current.xp))return false;
     if(JSON.stringify(next)!==JSON.stringify(current)){
+      const moved=JSON.stringify(current.storage)!==JSON.stringify(next.storage);
       Object.assign(current,next);
-      change(s);
+      change(s,moved);
     }
     return true;
   }catch{return false}
@@ -225,7 +235,7 @@ function enter(){
   else history.pushState({hunt:true},'');
   frame=document.createElement('iframe');
   frame.title='고블린 숲';
-  frame.src='./hunt.html?v=016-goblin';
+  frame.src='./hunt.html?v=017-goblin';
   document.querySelector('main').hidden=true;
   $('back').hidden=false;
   document.body.classList.add('play');
@@ -265,8 +275,8 @@ $('panel').onsubmit=e=>{
     $('name').setCustomValidity('중복되지 않는 한글, 영문, 숫자 2~12자를 입력하세요.');
     $('name').reportValidity();return;
   }
-  const p={characterId:crypto.randomUUID(),name,job,level:1,xp:0,kills:0,gold:0,bag:[],equipped:[]};
-  s.roster.characters.push(p);choose(s,p);
+  const p={characterId:crypto.randomUUID(),name,job,level:1,xp:0,kills:0,gold:0,bag:[],equipped:[],storage:[]};
+  s.roster.characters.push(profile(p));choose(s,p);
 };
 $('panel').oninput=e=>e.target.setCustomValidity('');
 $('panel').onclick=async e=>{
@@ -301,8 +311,18 @@ $('panel').onclick=async e=>{
   }
   if(page==='info'){
     const c=selected(s);
-    if(target.dataset?.item){focusItem=target.dataset.item;return render()}
-    if(id==='equip'&&c.bag.includes(focusItem)&&!c.equipped.includes(focusItem)){
+    if(id==='bag'||id==='storage'){
+      inStorage=id==='storage';focusItem=null;return render();
+    }
+    if(target.dataset?.item){
+      focusItem=target.dataset.item;
+      inStorage=c.storage.includes(focusItem);
+      return render();
+    }
+    if(id==='move'&&transfer(c,focusItem,!inStorage)){
+      focusItem=null;change(s,true);return render();
+    }
+    if(id==='equip'&&!inStorage&&c.bag.includes(focusItem)&&!c.equipped.includes(focusItem)){
       c.equipped=c.equipped.filter(x=>slotOf(x)!==slotOf(focusItem)).concat(focusItem);
       change(s,true);return render();
     }

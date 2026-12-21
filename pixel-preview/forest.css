@@ -60,7 +60,7 @@ header small{font:11px monospace}
 .profile progress{margin:2px 0;height:7px}
 .profile>b{background:#10192b;padding:4px;border-radius:6px;font-size:11px}
 .profile svg{width:18px;height:18px}
-#leave{font-size:11px;padding:4px;min-height:44px}
+#leave{min-width:44px;font-size:11px;padding:4px;min-height:44px}
 nav{grid-row:4;grid-template-columns:repeat(4,1fr);border-top:1px solid #907452;padding:4px}
 nav button,aside button,.slot{font-size:12px;padding:3px}
 nav button{background:none;border-color:transparent;color:#bac9dc}
@@ -131,4 +131,24 @@ nav svg{display:inline;margin-right:4px}
 .grid,.values{margin:2px 0;gap:2px}
 .drop img{width:32px}
 .drop p{font-size:11px}
+}
+
+.pack .row button{width:100%;min-height:44px;padding:4px;font-size:14px}
+.pack .row [aria-pressed=true]{color:#ffdb95;background:#514131}
+.pack .grid{grid-template-columns:repeat(4,minmax(0,1fr));min-height:112px;align-content:start}
+.pack .grid button{min-height:54px}
+.pack .grid span{font-size:12px}
+.pack .detail strong{color:#ffd392}
+.pack .detail button:disabled{opacity:1;color:#adc6d9;background:#1d3244}
+.pack .values{grid-template-columns:1fr 1fr;letter-spacing:-.3px;min-height:40px}
+[data-page=info] .content{padding:8px}
+.pack .row button:disabled{cursor:default}
+@media(orientation:landscape) and (min-width:600px) and (max-height:510px){
+ [data-page=info] .game{grid-template-rows:auto 1fr auto;grid-template-columns:43% 57%}
+ [data-page=info] .profile{grid-column:1}
+ [data-page=info] .content{grid-area:1/2/3/3;padding:3px}
+ .pack .grid{min-height:92px}
+ .pack .grid button{min-height:45px;padding:0}
+ .pack .values{min-height:35px}
+ .rack{right:58%}
 }

@@ -22,8 +22,8 @@ export function profile(p, current=p) {
     check(Number.isInteger(p[key]) && p[key]>=(key==='level'?1:0) && p[key]<=2147483647);
     result[key]=p[key];
   }
-  for (const key of ['bag','equipped']) {
-    const ids=p[key];
+  for (const key of ['bag','equipped','storage']) {
+    const ids=key==='storage'&&!Object.hasOwn(p,key)?[]:p[key];
     check(Array.isArray(ids) && ids.length<=8 && new Set(ids).size===ids.length);
     for (const id of ids) check(typeof id==='string' && Object.hasOwn(gear,id));
     result[key]=[...ids];
@@ -31,8 +31,23 @@ export function profile(p, current=p) {
   check(result.level<=10000 && result.xp<nextXp(result.level));
   check(result.equipped.every(id=>result.bag.includes(id)));
   check(!(result.equipped.includes('gun_basic') && result.equipped.includes('gs_basic')));
-  check(Object.keys(p).length===Object.keys(result).length);
+  check(Object.keys(p).every(k=>Object.hasOwn(result,k)));
+  check(!result.storage.some(id=>result.bag.includes(id)));
+  if(!result.equipped.some(id=>id==='gun_basic'||id==='gs_basic')){
+    const starter=result.job==='gun'?'gun_basic':'gs_basic';
+    result.storage=result.storage.filter(id=>id!==starter);
+    if(!result.bag.includes(starter))result.bag.push(starter);
+    result.equipped.push(starter);
+  }
   return result;
+}
+
+export function transfer(c,id,deposit){
+  const from=deposit?c.bag:c.storage,to=deposit?c.storage:c.bag;
+  if(c.equipped.includes(id)||!from.includes(id)||to.includes(id))return false;
+  from.splice(from.indexOf(id),1);
+  to.push(id);
+  return true;
 }
 
 export function decode(doc) {
@@ -47,7 +62,8 @@ export function decode(doc) {
   const roster=Object.hasOwn(hero,'forestRoster015') ? hero.forestRoster015 :
     {schema:1,selectedId:'',characters:[]};
   check(object(roster) && roster.schema===1 && Array.isArray(roster.characters) && roster.characters.length<=3);
-  const ids=roster.characters.map(p=>profile(p).characterId);
+  roster.characters=roster.characters.map(c=>profile(c));
+  const ids=roster.characters.map(c=>c.characterId);
   check(new Set(ids).size===ids.length && (ids.length?ids.includes(roster.selectedId):roster.selectedId===''));
   return {hero,roster,revision:doc?.revision??0};
 }

@@ -1,5 +1,5 @@
-import {connect} from './auth.js?v=021-goblin';
-import {transfer,profile,decode,merge,gear,jobs,validName,nextXp} from './forest.js?v=021-goblin';
+import {connect} from './auth.js?v=022-goblin';
+import {transfer,profile,decode,merge,gear,jobs,validName,nextXp} from './forest.js?v=022-goblin';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -10,9 +10,9 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false;
-fetch('./unity-0.1.11-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.12-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   const entries=Object.fromEntries(data.gear.map(g=>[g.id,g]));
-  if(data.game.version==='0.1.11-goblin'&&Object.keys(gear).every(id=>entries[id]))catalog=entries;
+  if(data.game.version==='0.1.12-goblin'&&Object.keys(gear).every(id=>entries[id]))catalog=entries;
 }).catch(()=>{}).finally(()=>{if(page==='info')render()});
 
 const slots=[
@@ -211,7 +211,7 @@ async function flush(s){
   return ok;
 }
 
-const matchingFrame=(version,source)=>version==='021-goblin'&&frame?.isConnected&&source===frame.contentWindow;
+const matchingFrame=(version,source)=>version==='022-goblin'&&frame?.isConnected&&source===frame.contentWindow;
 window.RiftForestLoad=(version,source)=>active(session)&&matchingFrame(version,source)?JSON.stringify(selected(session)):'';
 window.RiftForestSave=(p,version,source)=>{
   const s=session;
@@ -235,7 +235,7 @@ function enter(){
   else history.pushState({hunt:true},'');
   frame=document.createElement('iframe');
   frame.title='고블린 숲';
-  frame.src='./hunt.html?v=021-goblin';
+  frame.src='./hunt.html?v=022-goblin';
   document.querySelector('main').hidden=true;
   $('back').hidden=false;
   document.body.classList.add('play');

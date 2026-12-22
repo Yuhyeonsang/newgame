@@ -227,7 +227,14 @@ function render(next=page){
         '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span class="'+rarityClass(id)+'" title="'+esc(nameOf(id))+'">'+icon(id)+'<span class="sr">'+esc(nameOf(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
         button('hunt',icon('gs_basic')+'사냥터 선택  ›',true)+'</div>';break;
     case 'info':html=inventory(c);break;
-    case 'social':html='<h2>소셜</h2>'+['친구','파티','PvP'].map(x=>'<button disabled>'+x+' · 준비 중</button>').join('');break;
+    case 'social':
+      html=`<h2>소셜</h2>
+        <strong>1대1 연습 대전 · PvP 알파</strong>
+        <div>빠른 대전 또는 친구 대전<br>두 선수 모두 같은 고정 장비와 레벨로 시작합니다.</div>
+        <div>랭크·보상 없음 · PvE 기록에 저장되지 않습니다.<br>무료 소규모 테스트로 참여 인원이 제한될 수 있습니다.</div>
+        <a class="duel" href="https://night-rift-pvp-alpha.dbgustkd9425.workers.dev/" target="_blank" rel="noopener noreferrer">1대1 연습 대전 열기 (새 탭)</a>
+        <div>대전 탭을 닫으면 기존 게임으로 돌아옵니다.</div>
+        <div class="row"><button disabled>친구 · 준비 중</button><button disabled>파티 · 준비 중</button></div>`;break;
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
       html='<h2>고블린 숲</h2>'+forestDrops(c)+button('start','사냥 시작',true)+back;break;

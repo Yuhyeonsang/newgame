@@ -182,6 +182,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff2aa;outline-offse
 button:enabled:hover,button[aria-pressed=true],nav button[aria-pressed=true],.pack .row [aria-pressed=true]{background:#4c4035;border-color:#ffce76;color:#ffe3a3}
 button.primary,button.primary:enabled:hover{background:linear-gradient(#ffdd87 0 9%,#f9be60 9% 81%,#e89949 81%);color:#35241d;border-color:#ffdf90;box-shadow:0 3px #955134,0 5px #111a23;font-weight:850}
 button:disabled{opacity:1;color:#abc0c2;background:#1a2b33}
+[data-page=social] .game .content{overflow-y:auto;align-content:safe center;overflow-wrap:anywhere}
+.duel{display:block;min-height:48px;padding:12px 6px;border-radius:6px;background:#f9be60;color:#35241d;text-align:center;font-weight:800;font-size:16px;touch-action:manipulation}
+.duel:hover,.duel:focus-visible{background:#ffdd87;outline:2px solid #fff2aa;outline-offset:2px}
 nav button{box-shadow:none;color:#d4e7df;min-height:44px}
 nav button[aria-pressed=true]{box-shadow:inset 0 -3px #ffc771}
 .worn,.pack .grid .worn{border-color:#58cfaf;background:#184843}

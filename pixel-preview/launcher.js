@@ -154,11 +154,20 @@ campImage.src='art/rift-camp-023.webp';
 const clothing=[['pants_leather','pants'],['shoes_leather','shoes'],['torso_leather','armor']];
 const requests=new WeakMap();
 const portraitVersion={gs:'025',gun:'023'};
-function portrait(host,equipped,type){
+function visibleArt(equipped,type){
   // Variants share base art: layer by base id.
   const worn=equipped.map(baseOf).filter(Boolean);
   const weapon=worn.includes('gun_basic')||(!worn.includes('gs_basic')&&type==='gun')?'gun':'gs';
   const parts=clothing.filter(([id])=>worn.includes(id)).map(([,part])=>part);
+  return {weapon,parts,worn};
+}
+function duelFragment(c){
+  const {weapon,parts}=visibleArt(c.equipped,c.job);
+  const mask=clothing.reduce((bits,[,part],i)=>parts.includes(part)?bits|(1<<i):bits,0);
+  return '#a='+(weapon==='gun'?'g':'s')+mask;
+}
+function portrait(host,equipped,type){
+  const {weapon,parts,worn}=visibleArt(equipped,type);
   const paths=['',...parts.map(part=>'-'+part)].map(part=>'art/hero-'+weapon+part+'-'+portraitVersion[weapon]+'.png');
   const key=paths.join('|');
   if(requests.get(host)?.key===key)return;
@@ -230,9 +239,9 @@ function render(next=page){
     case 'social':
       html=`<h2>소셜</h2>
         <strong>1대1 연습 대전 · PvP 알파</strong>
-        <div>빠른 대전 또는 친구 대전<br>두 선수 모두 같은 고정 장비와 레벨로 시작합니다.</div>
+        <div>빠른 대전 또는 친구 대전<br>현재 무기와 옷차림으로 참가합니다. 능력치는 대전 전용입니다.</div>
         <div>랭크·보상 없음 · PvE 기록에 저장되지 않습니다.<br>무료 소규모 테스트로 참여 인원이 제한될 수 있습니다.</div>
-        <a class="duel" href="https://night-rift-pvp-alpha.dbgustkd9425.workers.dev/" target="_blank" rel="noopener noreferrer">1대1 연습 대전 열기 (새 탭)</a>
+        <a class="duel" href="https://night-rift-pvp-alpha.dbgustkd9425.workers.dev/${duelFragment(c)}" target="_blank" rel="noopener noreferrer">1대1 연습 대전 열기 (새 탭)</a>
         <div>대전 탭을 닫으면 기존 게임으로 돌아옵니다.</div>
         <div class="row"><button disabled>친구 · 준비 중</button><button disabled>파티 · 준비 중</button></div>`;break;
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;

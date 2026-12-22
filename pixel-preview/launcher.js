@@ -1,5 +1,5 @@
-import {connect} from './auth.js?v=026-goblin';
-import {transfer,equip,profile,decode,merge,items,SLOTS,RARITY,baseOf,slotOf,resolveCatalog,jobs,validName,nextXp} from './forest.js?v=026-goblin';
+import {connect} from './auth.js?v=027-goblin';
+import {transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,optionText,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE} from './forest.js?v=027-goblin';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -9,13 +9,12 @@ const active=s=>s && s===session && (!s.uid || auth?.uid()===s.uid);
 const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
-let focusItem, catalog, inStorage=false;
-fetch('./unity-0.1.16-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
+fetch('./unity-0.1.17-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
 const esc=s=>String(s).replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';');
-const nameOf=id=>Object.hasOwn(items,id)?items[id].name:'';
 const slotLabel=Object.fromEntries(SLOTS);
 const slotIcon={weapon:'gs_basic',torso:'torso_leather',legs:'pants_leather',feet:'shoes_leather',neck:'necklace_fang',ears:'earring_green',ring:'ring_copper'};
 const iconPaths={
@@ -34,22 +33,34 @@ const iconPaths={
 // Variants reuse the base icon.
 const icon=id=>'<svg aria-hidden="true" viewBox="0 0 16 16">'+(Object.hasOwn(iconPaths,id)?iconPaths[id]:iconPaths[baseOf(id)]??'')+'</svg>';
 
-const statRows=[['atk','공격'],['def','방어'],['hp','체력'],['speed','이속%'],['damage','피해'],
-  ['cooldown','간격(초)'],['range','사거리'],['knock','넉백'],['lifesteal','흡혈%']];
 const num=v=>String(Number(Number(v).toFixed(3)));
-// Rows for every stat either item has. Lower cooldown is better.
-function compareRows(current,item){
+// Effective totals for the whole loadout: current gear against the same gear with the selected item worn.
+const effRows=[['attack','공격(피해+공격력)'],['rate','초당 기본 공격'],['interval','기본 공격 간격(초)',true],['special','특수 쿨다운(초)',true],['charge','충전/공격'],
+  ['leech','흡혈%'],['hp','최대 체력'],['def','방어'],['speed','이동 속도%'],['range','사거리'],['knock','넉백']];
+function compareRows(c,item){
   if(!catalog)return '';
-  const a=current?catalog.stats[current]:null,b=catalog.stats[item];
-  return statRows.map(([key,label])=>{
-    const x=a?a[key]:0,y=b[key];
+  const slot=slotOf(item);
+  const a=loadout(c,c.equipped,catalog),b=loadout(c,c.equipped.filter(id=>slotOf(id)!==slot).concat(item),catalog);
+  if(!a||!b)return '';
+  return effRows.map(([key,label,lower])=>{
+    const x=a[key],y=b[key];
     if(!x&&!y)return '';
     const d=Number((y-x).toFixed(3));
-    const better=(key==='cooldown'?-d:d)>0;
-    return '<tr><th scope="row">'+label+'</th><td>'+(a?num(x):'-')+'</td><td>'+num(y)+'</td><td>'+
+    const better=(lower?-d:d)>0;
+    return '<tr><th scope="row">'+label+'</th><td>'+num(x)+'</td><td>'+num(y)+'</td><td>'+
       (d?'<em class="'+(better?'up':'down')+'">'+(d>0?'+':'')+num(d)+'</em>':'=')+'</td></tr>';
   }).join('');
 }
+// Exact base numbers of the item's base, separate from rolled values.
+function baseLine(item){
+  const s=catalog&&statsOf(baseOf(item),catalog);
+  if(!s)return '';
+  const it=items[baseOf(item)];
+  return '<p class="base">기본 '+esc(it.name)+': '+(it.slot==='weapon'?
+    '피해 '+num(s.damage)+' · 간격 '+num(s.cooldown)+'초 · 특수 쿨 '+num(s.special)+'초 · 충전 '+s.charge+' · 사거리 '+num(s.range)+' · 넉백 '+num(s.knock):
+    '공격 '+s.atk+' · 방어 '+s.def+' · 체력 '+s.hp+' · 이속 '+s.speed+'%')+'</p>';
+}
+const rarityClass=id=>'r-'+(info(id)?.rarity??'common');
 function inventory(c){
   const list=inStorage?c.storage:c.bag;
   if(!list.includes(focusItem))focusItem=list[0];
@@ -60,61 +71,73 @@ function inventory(c){
     const id=c.equipped.find(x=>slotOf(x)===key);
     if(!id)return '<button disabled class="slot empty" aria-label="'+label+' 비어 있음">'+icon(slotIcon[key])+
       '<span>'+label+'</span><small>빈칸</small></button>';
-    return '<button data-item="'+id+'" class="slot worn r-'+items[id].rarity+'" aria-pressed="'+(slot===key)+'" aria-label="'+
+    return '<button data-item="'+esc(id)+'" class="slot worn '+rarityClass(id)+'" aria-pressed="'+(slot===key)+'" aria-label="'+
       esc(label+' 장착: '+nameOf(id))+'">'+icon(id)+'<span>'+esc(nameOf(id))+'</span><small class="badge">장착</small></button>';
   });
   const tiles=list.map(id=>{
-    const on=c.equipped.includes(id),it=items[id];
+    const on=c.equipped.includes(id);
     const state=on?'장착 중':inStorage?'창고 보관':'가방';
-    return '<button data-item="'+id+'" aria-label="'+esc(it.name+' · '+RARITY[it.rarity]+' · '+state)+'" aria-pressed="'+(id===item)+
-      '" class="tile r-'+it.rarity+(on?' worn':'')+'">'+icon(id)+'<span>'+esc(it.name)+'</span>'+
+    return '<button data-item="'+esc(id)+'" aria-label="'+esc(nameOf(id)+' · '+gradeName(id)+' · '+state)+'" aria-pressed="'+(id===item)+
+      '" class="tile '+rarityClass(id)+(on?' worn':'')+'">'+icon(id)+'<span>'+esc(nameOf(id))+'</span>'+
       (on?'<small class="badge">장착</small>':inStorage?'<small class="badge store">보관</small>':'')+'</button>';
   });
-  const actions=inStorage?button('move','가방으로 찾기',true):
-    worn?'<button disabled>장착 중 · 창고 보관 불가</button>':
-    button('equip',current?'교체':'장착',true)+button('move','창고에 맡기기');
+  const price=owned?saleValue(item):0, confirm=selling===item;
+  const sale=!price||worn?'':saleCapped(c,item)?'<button disabled>금화 한도 · 판매 불가</button>':
+    button('sell',confirm?'판매 확정 +'+price+' 골드':'판매 '+price+' 골드',confirm);
+  const roomBag=c.bag.length<BAG_LIMIT, roomStore=c.storage.length<STORAGE_LIMIT;
+  const actions=inStorage?(roomBag?button('move','가방으로 찾기',true):'<button disabled>가방 가득</button>')+sale:
+    worn?'<button disabled>장착 중 · 보관·판매 불가</button>':
+    button('equip',current?'교체':'장착',true)+(roomStore?button('move','창고에 맡기기'):'<button disabled>창고 가득</button>')+sale;
   let detail='<div class="detail">창고가 비어 있습니다.<br>가방에서 미장착 장비를 골라 맡기세요.</div>';
   if(owned){
-    const it=items[item],rows=compareRows(current,item);
+    const rows=compareRows(c,item);
     const where=worn?'장착 중':inStorage?'창고 보관 중 · 가방으로 찾은 뒤 장착할 수 있습니다':'가방 · 미장착';
-    const info=catalog?.stats[item]?.description;
-    detail='<div class="detail"><strong>'+esc(slotLabel[slot])+' · '+esc(it.name)+
-      ' <small class="rar r-'+it.rarity+'">'+RARITY[it.rarity]+'</small></strong>'+
-      '<p class="state">'+where+'</p>'+(info?'<p class="desc">'+esc(info)+'</p>':'')+
-      '<p class="vs">현재 <b>'+esc(current?nameOf(current):'빈칸')+'</b> → 선택 <b>'+esc(it.name)+'</b></p>'+
-      (rows?'<table class="cmp"><thead><tr><th scope="col">능력치</th><th scope="col">현재</th><th scope="col">선택</th><th scope="col">차이</th></tr></thead><tbody>'+
+    const info2=catalog?.stats[baseOf(item)]?.description;
+    const options=isInstance(item)?'<p class="opts '+rarityClass(item)+'">옵션 · '+esc(optionText(item))+'</p>':
+      items[item].rarity!=='common'?'<p class="opts">고정 옵션 장비'+(items[item].slot==='weapon'?' · 더 이상 나오지 않지만 보유분은 그대로':'')+'</p>':'';
+    detail='<div class="detail"><strong>'+esc(slotLabel[slot])+' · '+esc(nameOf(item))+
+      ' <small class="rar '+rarityClass(item)+'">'+esc(gradeName(item))+'</small></strong>'+
+      '<p class="state">'+where+'</p>'+(info2?'<p class="desc">'+esc(info2)+'</p>':'')+baseLine(item)+options+
+      '<p class="vs">현재 <b>'+esc(current?nameOf(current):'빈칸')+'</b> → 선택 <b>'+esc(nameOf(item))+'</b> · 전체 능력치 비교</p>'+
+      (rows?'<table class="cmp"><thead><tr><th scope="col">능력치</th><th scope="col">현재</th><th scope="col">선택 시</th><th scope="col">차이</th></tr></thead><tbody>'+
         rows+'</tbody></table>':'<p class="values">능력치 정보를 불러올 수 없습니다.</p>')+
       '<div class="row">'+actions+'</div></div>';
   }
   return `<div class="rack">${cells.join('')}</div><div class="pack">
-    <div class="row"><button id="bag" aria-pressed="${!inStorage}">가방 · ${c.bag.length}</button>
-    <button id="storage" aria-pressed="${inStorage}">창고 · ${c.storage.length}</button></div>
+    <div class="row"><button id="bag" aria-pressed="${!inStorage}">가방 · ${c.bag.length}/${BAG_LIMIT}</button>
+    <button id="storage" aria-pressed="${inStorage}">창고 · ${c.storage.length}/${STORAGE_LIMIT}</button></div>
     ${owned?`<div class="grid">${tiles.join('')}</div>`:''}${detail}
     </div>`;
 }
 
 const pct=v=>(Math.round(v*10000)/100)+'%';
-const dropFallback={goblin_melee:['gs_basic','gun_basic','torso_leather','pants_leather','shoes_leather'],
-  goblin_archer:['gun_basic','gs_basic','shoes_leather','necklace_fang'],goblin_mage:['earring_green','ring_copper','necklace_fang']};
-function forestDrops(){
+const dropFallback={goblin_melee:['torso_leather','pants_leather','shoes_leather'],
+  goblin_archer:['shoes_leather','necklace_fang'],goblin_mage:['earring_green','ring_copper','necklace_fang']};
+function forestDrops(c){
   const monsters=[['goblin_melee','melee','전사'],['goblin_archer','archer','궁수'],['goblin_mage','mage','마법사']];
   const rows=monsters.map(([cid,art,title])=>{
     const list=catalog?catalog.drops.filter(d=>d.creature===cid).map(d=>esc(nameOf(d.gear))+' '+pct(d.chance)):
       dropFallback[cid].map(id=>esc(nameOf(id)));
     return `<div class="drop"><img alt="" src="art/goblin_${art}_south_idle.png"><div>고블린 ${title}<p>${list.join(' · ')}</p></div></div>`;
   }).join('');
-  const groups=['uncommon','rare'].map(r=>{
-    const ids=Object.keys(items).filter(id=>items[id].rarity===r);
+  const grades=LOOT.grades.map(g=>'<span class="rar r-g'+g.grade+'">'+g.nameKo+'</span> '+pct(g.weight/10000)+' · 옵션 '+g.affixes+'개').join(' / ');
+  const kind=c?.job==='gun'?'총':'대검';
+  const variants=['uncommon','rare'].map(r=>{
+    const ids=Object.keys(items).filter(id=>items[id].rarity===r&&items[id].slot!=='weapon');
     const list=ids.map(id=>{
       const s=catalog?.stats[id];
       return esc(nameOf(id))+(s?' (Lv.'+s.minLevel+'+ '+pct(s.chance)+')':'');
     });
     return '<p class="rarity"><span class="rar r-'+r+'">'+RARITY[r]+'</span> '+list.join(' · ')+'</p>';
   }).join('');
-  return '<b>몬스터별 기본 장비 <span class="rar r-common">'+RARITY.common+'</span></b>'+rows+
-    '<p class="rarity">'+(catalog?.pity?catalog.pity+'번 연속 실패하면 아직 없는 기본 장비 1개 보장 · ':'')+
+  return '<b>무기 · '+esc(kind)+' 전용 무작위 장비</b>'+
+    '<p class="rarity">전투 10초 이후 처치마다 '+pct(LOOT.dropPpm/1e6)+' · 획득하면 다시 10초 · 실패해도 대기 없음 · 직업 무기만</p>'+
+    '<p class="rarity">'+grades+'</p>'+
+    '<p class="rarity">가방 '+BAG_LIMIT+' · 창고 '+STORAGE_LIMIT+' · 가방이 차면 창고로, 둘 다 차면 무기 획득이 멈춥니다(버리지 않음). 기본 무기·고정 옵션 무기는 더 이상 나오지 않고 보유분은 그대로입니다.</p>'+
+    '<b>몬스터별 방어구·장신구 <span class="rar r-common">'+RARITY.common+'</span></b>'+rows+
+    '<p class="rarity">'+(catalog?.pity?catalog.pity+'번 연속 실패하면 아직 없는 기본 방어구·장신구 1개 보장 · ':'')+
     '모두 모은 뒤 중복은 소량 금화로 바뀌고 기존 장비는 그대로입니다.</p>'+
-    '<b>옵션 장비 · 같은 외형, 모든 몬스터 · 확률 낮음</b>'+groups;
+    '<b>고정 옵션 방어구·장신구 · 같은 외형, 모든 몬스터 · 확률 낮음</b>'+variants;
 }
 
 function status(){
@@ -187,29 +210,32 @@ function render(next=page){
     case 'loading':html='<h2>계정 연결</h2>'+leave;break;
     case 'select':
       html=`<h2>캐릭터 선택 · ${list.length}/3</h2>`+list.map((p,i)=>button('pick'+i,
-        `${p.characterId===c.characterId?'◆ ':''}${p.name} · Lv.${p.level}<small>${jobs[p.job]} · 경험치 ${p.xp} · ${p.gold} 골드</small>`)).join('')+
+        `${p.characterId===c.characterId?'◆ ':''}${esc(p.name)} · Lv.${p.level}<small>${jobs[p.job]} · 경험치 ${p.xp} · ${p.gold} 골드</small>`)).join('')+
         (list.length<3?button('add','＋ 캐릭터 만들기',true):'')+leave;break;
     case 'create':
+      nameCheck=null;
       html=`<h2>새 캐릭터 · ${list.length+1}/3</h2>
-      <div class="row">${Object.entries(jobs).map(([id,name])=>`<button id="${id}" aria-pressed="${job===id}">${name}</button>`).join('')}</div>
-      <form><label for="name">이름 · 한글, 영문, 숫자 2~12자</label>
-      <input id="name" maxlength="12" required autocomplete="off" placeholder="캐릭터 이름">
-      <p>생성 후 이름과 직업은 변경할 수 없습니다.</p>
+      <div class="row">${Object.entries(jobs).map(([id,name])=>`<button id="${id}" type="button" aria-pressed="${job===id}">${name}</button>`).join('')}</div>
+      <form><label for="name">이름 · 한글, 영문, 숫자 2~8자 (공백·특수문자 불가)</label>
+      <input id="name" required autocomplete="off" spellcheck="false" placeholder="캐릭터 이름">
+      <div class="row"><button id="dupcheck" type="button">계정 내 중복확인</button></div>
+      <p id="namecheck" role="status">이름을 입력하고 계정 내 중복확인을 눌러 주세요.</p>
+      <p>중복확인은 ${s?.uid?'이 Google 계정':'이 브라우저의 게스트 기록'} 안의 캐릭터만 비교합니다(영문 대소문자 구분 없음). 다른 계정과의 중복은 아직 확인하지 않습니다. 생성 후 이름과 직업은 변경할 수 없습니다.</p>
       ${button('create','생성하고 입장',true)}</form>`+(c?button('switch','목록으로'):leave);break;
     case 'lobby':
       html='<aside>'+button('switch',icon('people')+'캐릭터')+button('info',icon('torso_leather')+'장비')+'</aside>'+
-        '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span class="r-'+items[id].rarity+'" title="'+esc(nameOf(id))+'">'+icon(id)+'<span class="sr">'+esc(nameOf(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
+        '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span class="'+rarityClass(id)+'" title="'+esc(nameOf(id))+'">'+icon(id)+'<span class="sr">'+esc(nameOf(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
         button('hunt',icon('gs_basic')+'사냥터 선택  ›',true)+'</div>';break;
     case 'info':html=inventory(c);break;
     case 'social':html='<h2>소셜</h2>'+['친구','파티','PvP'].map(x=>'<button disabled>'+x+' · 준비 중</button>').join('');break;
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
-      html='<h2>고블린 숲</h2>'+forestDrops()+button('start','사냥 시작',true)+back;break;
+      html='<h2>고블린 숲</h2>'+forestDrops(c)+button('start','사냥 시작',true)+back;break;
   }
   const tab={lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
   document.querySelector('article').className=tab?'game':'';
   if(tab){
-    const profileBar='<div class="profile"><div><strong>'+c.name+'</strong> <b>Lv.'+c.level+'</b><small>'+jobs[c.job]+' · XP '+c.xp+'/'+nextXp(c.level)+'</small>'+
+    const profileBar='<div class="profile"><div><strong>'+esc(c.name)+'</strong> <b>Lv.'+c.level+'</b><small>'+jobs[c.job]+' · XP '+c.xp+'/'+nextXp(c.level)+'</small>'+
       '<progress aria-label="경험치" value="'+c.xp+'" max="'+nextXp(c.level)+'"></progress></div><b>'+icon('coin')+c.gold+' 골드</b>'+leave+'</div>';
     const nav=[['home','홈','home'],['info','가방·창고','torso_leather'],['hunt','사냥','gs_basic'],['social','소셜','people']];
     html=profileBar+'<div class="content">'+html.replace(back,'')+'</div><nav>'+nav.map(([id,label,img])=>
@@ -243,10 +269,48 @@ async function open(uid){
     const doc=uid?await auth.read(uid):guestRead();
     if(!active(s))return;
     s.base=decode(doc);
+    if(s.base.migrated){
+      // 0.1.17 one-time reset: persisted (compare-and-set on the exact roster read) before anything is playable.
+      notice='0.1.17 기록 변환 저장 중 · 모든 캐릭터 Lv.1부터 다시 시작 (장비·금화·처치 유지)';status();
+      if(!await commit(s,s.base.roster)){
+        if(session===s){notice='';s.error=s.error||'기록 변환 저장 실패 · 새로고침 후 다시 시도하세요.';status()}
+        return;
+      }
+      notice='0.1.17 기록 변환 완료 · 레벨이 1로 초기화되었습니다 (장비·금화·처치 유지)';
+    }
     s.roster=structuredClone(s.base.roster);
     render(selected(s)?'lobby':'create');
   }catch{
     if(session===s){s.error='불러오기 실패 · 연결과 저장 데이터를 확인하세요.';status()}
+  }
+}
+
+/** One transaction: write `roster` if the stored roster still equals s.base, then adopt the stored result. */
+async function commit(s,roster,guard){
+  try{
+    const update=doc=>{
+      if(!active(s))throw Error();
+      return merge(doc,s.base,roster,guard);
+    };
+    let doc;
+    if(s.uid)doc=await auth.write(s.uid,update);
+    else {
+      const write=()=>{
+        const value=update(guestRead());
+        localStorage.setItem(key,JSON.stringify(value));
+        return value;
+      };
+      doc=navigator.locks?await navigator.locks.request(key,write):write();
+    }
+    if(!active(s))return false;
+    s.base=decode(doc);
+    s.saved=true;s.error='';
+    return true;
+  }catch(e){
+    if(active(s))s.error=e.message==='conflict'?'다른 창의 기록과 충돌 · 저장 중단. 새로고침하면 이 창의 변경이 사라집니다.':
+      e.message==='duplicate'?'이 계정에 같은 이름이 생겼습니다 · 다른 이름을 입력하세요.':
+      '저장 실패 · 창을 닫지 말고 연결 확인 후 다시 시도하세요.';
+    return false;
   }
 }
 
@@ -262,33 +326,12 @@ async function flush(s){
   if(s.writing)return s.writing;
   if(!s.dirty)return true;
   s.writing=(async()=>{
-    try{
-      while(active(s)&&s.dirty){
-        const snapshot=structuredClone(s.roster);
-        const update=doc=>{
-          if(!active(s))throw Error();
-          return merge(doc,s.base,snapshot);
-        };
-        let doc;
-        if(s.uid)doc=await auth.write(s.uid,update);
-        else {
-          const commit=()=>{
-            const value=update(guestRead());
-            localStorage.setItem(key,JSON.stringify(value));
-            return value;
-          };
-          doc=navigator.locks?await navigator.locks.request(key,commit):commit();
-        }
-        s.base=decode(doc);
-        s.dirty=JSON.stringify(snapshot)!==JSON.stringify(s.roster);
-        s.saved=true;s.error='';
-      }
-      return active(s);
-    }catch(e){
-      s.error=e.message==='conflict'?'다른 창의 기록과 충돌 · 저장 중단. 새로고침하면 이 창의 변경이 사라집니다.':
-        '저장 실패 · 창을 닫지 말고 연결 확인 후 다시 시도하세요.';
-      return false;
+    while(active(s)&&s.dirty){
+      const snapshot=structuredClone(s.roster);
+      if(!await commit(s,snapshot))return false;
+      s.dirty=JSON.stringify(snapshot)!==JSON.stringify(s.roster);
     }
+    return active(s);
   })();
   const ok=await s.writing;
   s.writing=null;
@@ -296,7 +339,7 @@ async function flush(s){
   return ok;
 }
 
-const matchingFrame=(version,source)=>version==='026-goblin'&&frame?.isConnected&&source===frame.contentWindow;
+const matchingFrame=(version,source)=>version===BRIDGE&&frame?.isConnected&&source===frame.contentWindow;
 window.RiftForestLoad=(version,source)=>active(session)&&matchingFrame(version,source)?JSON.stringify(selected(session)):'';
 window.RiftForestSave=(p,version,source)=>{
   const s=session;
@@ -304,9 +347,8 @@ window.RiftForestSave=(p,version,source)=>{
   try{
     const current=selected(s);
     const next=profile(p,current);
-    if([...current.bag,...current.storage].some(id=>!next.bag.includes(id)&&!next.storage.includes(id)))return false;
-    if(next.level<current.level || next.kills<current.kills ||
-      (next.level===current.level && next.xp<current.xp))return false;
+    // Static items never vanish; a sold instance must be paid for; seq/rolls/progress never go back.
+    if(!bridgeAccepts(current,next))return false;
     if(JSON.stringify(next)!==JSON.stringify(current)){
       const moved=JSON.stringify(current.storage)!==JSON.stringify(next.storage);
       Object.assign(current,next);
@@ -320,7 +362,7 @@ function enter(){
   else history.pushState({hunt:true},'');
   frame=document.createElement('iframe');
   frame.title='고블린 숲';
-  frame.src='./hunt.html?v=026-goblin';
+  frame.src='./hunt.html?v='+BRIDGE;
   document.querySelector('main').hidden=true;
   $('back').hidden=false;
   document.body.classList.add('play');
@@ -352,18 +394,38 @@ function choose(s,p){
   s.roster.selectedId=p.characterId;
   change(s,true);render('lobby');
 }
-$('panel').onsubmit=e=>{
+function nameStatus(text){const el=$('namecheck');if(el)el.textContent=text}
+// Raw input only: no trim, no normalization. 2-8 Hangul syllables / ASCII letters / digits, 운영자 reserved.
+function checkName(s,raw){
+  if(!validNewName(raw))return raw.includes('운영자')?'운영자는 사용할 수 없는 이름입니다.':'한글, 영문, 숫자 2~8자만 쓸 수 있습니다 (공백·특수문자 불가).';
+  if(nameTaken(s.roster,raw))return '이 계정에 같은 이름이 있습니다 (영문 대소문자 구분 없음).';
+  return '';
+}
+$('panel').onsubmit=async e=>{
   e.preventDefault();
-  const s=session,name=$('name').value.trim();
-  if(!active(s)||page!=='create'||s.roster.characters.length>=3)return;
-  if(!validName(name)||s.roster.characters.some(p=>p.name===name)){
-    $('name').setCustomValidity('중복되지 않는 한글, 영문, 숫자 2~12자를 입력하세요.');
-    $('name').reportValidity();return;
-  }
-  const p={characterId:crypto.randomUUID(),name,job,level:1,xp:0,kills:0,gold:0,bag:[],equipped:[],storage:[]};
-  s.roster.characters.push(profile(p));choose(s,p);
+  const s=session,raw=$('name').value;
+  if(!active(s)||page!=='create'||s.roster.characters.length>=3||creating)return;
+  const problem=checkName(s,raw)||(nameCheck?.value===raw&&nameCheck.ok?'':'먼저 계정 내 중복확인을 눌러 주세요.');
+  if(problem){$('name').setCustomValidity(problem);$('name').reportValidity();nameStatus(problem);return}
+  creating=true;
+  try{
+    if(s.dirty&&!await flush(s))return;
+    if(s.writing)await s.writing;
+    const p=profile({characterId:crypto.randomUUID(),name:raw,job,level:1,xp:0,kills:0,gold:0,bag:[],equipped:[],storage:[],seq:0,rolls:0,lootCd:0});
+    const next=structuredClone(s.roster);
+    next.characters.push(p);next.selectedId=p.characterId;
+    // Recheck inside the transaction against the stored roster.
+    const ok=await commit(s,next,live=>{if(live.characters.length>=3||nameTaken(live,raw))throw Error('duplicate')});
+    if(!active(s))return;
+    if(!ok){nameCheck=null;nameStatus(s.error);status();return}
+    s.roster=structuredClone(s.base.roster);s.dirty=false;
+    render('lobby');
+  }finally{creating=false}
 };
-$('panel').oninput=e=>e.target.setCustomValidity('');
+$('panel').oninput=e=>{
+  e.target.setCustomValidity('');
+  if(e.target.id==='name'){nameCheck=null;nameStatus('이름이 바뀌었습니다 · 계정 내 중복확인을 다시 눌러 주세요.')}
+};
 // Bag/storage tabs on touch: switch on a real pointerup near the pointerdown, keyed by tab id
 // (not element), so a render() that replaced the panel mid-tap cannot drop the navigation.
 // The browser's synthesized click right after is swallowed; mouse and keyboard keep using click.
@@ -407,6 +469,13 @@ $('panel').onclick=async e=>{
     return;
   }
   if(!active(s)||!s.roster)return;
+  if(id==='dupcheck'&&page==='create'){
+    const raw=$('name').value, problem=checkName(s,raw);
+    nameCheck={value:raw,ok:!problem};
+    $('name').setCustomValidity('');
+    nameStatus(problem||'이 계정 안에서는 사용할 수 있는 이름입니다 · 다른 계정과의 중복은 확인하지 않습니다.');
+    return;
+  }
   if(Object.hasOwn(jobs,id)){
     job=id;sprite(job);
     for(const k of Object.keys(jobs))$(k).setAttribute('aria-pressed',k===job);
@@ -424,10 +493,19 @@ $('panel').onclick=async e=>{
     const c=selected(s);
     if(id==='bag'||id==='storage')return selectTab(id);
     if(target.dataset?.item){
+      if(focusItem!==target.dataset.item)selling=null;
       focusItem=target.dataset.item;
       inStorage=c.storage.includes(focusItem);
       return render();
     }
+    if(id==='sell'){
+      // Explicit two-step sale of an unequipped rolled weapon. Static items have no sale button.
+      if(selling!==focusItem){selling=focusItem;return render()}
+      selling=null;
+      if(sell(c,focusItem)){focusItem=null;change(s,true)}
+      return render();
+    }
+    selling=null;
     if(id==='move'&&transfer(c,focusItem,!inStorage)){
       focusItem=null;change(s,true);return render();
     }

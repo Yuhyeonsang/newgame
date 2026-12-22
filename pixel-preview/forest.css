@@ -272,3 +272,16 @@ p.rarity{font-size:12px;margin:2px 0;overflow-wrap:anywhere}
  [data-page=info] .rack{position:relative;inset:auto;grid-area:2/1;align-self:start;z-index:1;margin:12px 8px;min-width:0}
  [data-page=info] .pack{grid-area:3/1;min-width:0;padding:8px;background:linear-gradient(#213c42,#152630)}
 }
+/* 0.1.17 rolled weapon grades (일반/희귀/레어/전설) and option lines */
+.r-g1{border-color:#d5dde8!important}
+.r-g2{border-color:#4fd08a!important}
+.r-g3{border-color:#4a9cff!important}
+.r-g4{border-color:#ffb238!important;box-shadow:0 0 6px #ffb23866}
+.worn.r-g1,.worn.r-g2,.worn.r-g3,.worn.r-g4{border-width:2px}
+.rar.r-g1,.opts.r-g1{color:#e3e9f1}
+.rar.r-g2,.opts.r-g2{color:#7fe8ab}
+.rar.r-g3,.opts.r-g3{color:#86bcff}
+.rar.r-g4,.opts.r-g4{color:#ffc865}
+.detail .base{color:#b9cbd6;font-size:11px}
+.detail .opts{font-weight:600;overflow-wrap:anywhere}
+#namecheck{min-height:1.2em;color:#9fd6c6;font-size:12px}

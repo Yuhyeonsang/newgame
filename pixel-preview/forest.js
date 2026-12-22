@@ -1,5 +1,5 @@
-export const VERSION = '0.1.18-goblin';
-export const BRIDGE = '028-goblin';
+export const VERSION = '0.1.19-goblin';
+export const BRIDGE = '029-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
 // so the old fixed options read as 고정 고급/고정 희귀 and never collide with a rolled 희귀.
@@ -70,20 +70,20 @@ export const LOOT = freeze({
 });
 export const KEYS = 'acdhlm';
 
-// ---- 0.1.18 first-wave active skills (mirrors Assets/Scripts/Goblin/GfSkills.cs and manifest.skills) -----------
+// ---- 0.1.19 first-wave active skills (mirrors Assets/Scripts/Goblin/GfSkills.cs and manifest.skills) -----------
 // Display only: the launcher never runs or saves skills. Unlocks are by character level; the class follows the
 // actually worn weapon. Cooldowns use the same rolled c (특수/스킬 쿨다운) reduction as the special.
 const skill=(id,nameKo,kind,slot,level,cooldown,duration,events,mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo)=>
   freeze({id,nameKo,kind,slot,level,cooldown,duration,events:freeze(events),mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo});
 export const SKILLS = freeze([
-  skill('rift_cleave','균열참','greatsword',1,1,5,0.38,[0.21],1.5,3,0.95,2.6,0.08,0.2,0,0,'attack','','짧게 돌진하며 지나간 길의 적 최대 3명을 벤다'),
-  skill('star_fall','낙성격','greatsword',2,3,10,0.78,[0.52],2.2,6,1.9,4,0.18,0.52,0,0,'attack','','최대 4m 도약 후 착지 지점 반경 1.9m 적 최대 6명을 내려친다'),
+  skill('rift_cleave','균열참','greatsword',1,1,5,0.38,[0.21],1.5,3,0.95,2.6,0.08,0.2,0,0,'attack','','바라보는 방향으로 짧게 돌진하며 지나간 길의 적 최대 3명을 벤다'),
+  skill('star_fall','낙성격','greatsword',2,3,10,0.78,[0.52],2.2,6,1.9,4,0.18,0.52,0,0,'attack','','바라보는 방향으로 최대 4m 도약 후 착지 지점 반경 1.9m 적 최대 6명을 내려친다'),
   skill('whirl_cut','회류참','greatsword',3,5,12,1.2,[0.25,0.6,0.95],0.8,4,0,0,0,0,0.65,0,'attack','','65% 속도로 움직이며 주변을 세 번 베어 매번 최대 4명을 타격'),
-  skill('break_shot','이탈사격','gun',1,1,8,0.48,[0.25,0.35],0.65,1,0,-2.2,0.05,0.22,0,30,'attack','gun_move','2.2m 뒤로 물러나며 탄 2발 (각 1명 명중)'),
-  skill('rapid_fire','속사','gun',2,3,6,0.65,[0.1,0.22,0.34,0.46],0.8,2,0,0,0,0,0,34,'attack','','빠르게 4발 연사 (각 2명 관통)'),
-  skill('pierce_shot','관통격','gun',3,5,9,0.58,[0.27],2.2,5,0,0,0,0,0,40,'attack','','조준 후 강한 탄 1발, 사거리 끝까지 5명 관통'),
-  skill('guard_stance','수호태세','greatsword',4,1,7,0.62,[],0,0,0,0,0,0,0,0,'guard','','0.62초 막기: 받는 피해 절반(최소 1) · 첫 0.18초에 정면 근접 공격 1회 무효 → 0.9초 안에 다시 눌러 반격'),
-  skill('emergency_roll','긴급 회피','gun',4,1,10,0.42,[],0,0,0,2.4,0.02,0.22,0,0,'dodge','gun_move','입력 방향(없으면 가까운 적 반대쪽)으로 2.4m 미끄러지기 · 공격·무적 없음 · 이탈사격과 이동 잠금 공유')]);
+  skill('break_shot','이탈사격','gun',1,1,8,0.48,[0.25,0.35],0.65,1,0,-2.2,0.05,0.22,0,30,'attack','gun_move','바라보는 반대쪽으로 2.2m 물러나며 앞으로 탄 2발 (각 1명 명중)'),
+  skill('rapid_fire','속사','gun',2,3,6,0.65,[0.1,0.22,0.34,0.46],0.8,2,0,0,0,0,0,34,'attack','','바라보는 방향으로 빠르게 4발 연사 (각 2명 관통)'),
+  skill('pierce_shot','관통격','gun',3,5,9,0.58,[0.27],2.2,5,0,0,0,0,0,40,'attack','','바라보는 방향으로 강한 탄 1발, 사거리 끝까지 5명 관통'),
+  skill('guard_stance','수호태세','greatsword',4,1,7,0.62,[],0,0,0,0,0,0,0,0,'guard','','바라보는 방향으로 0.62초 막기: 받는 피해 절반(최소 1) · 첫 0.18초에 정면 근접 공격 1회 무효 → 0.9초 안에 다시 눌러 반격'),
+  skill('emergency_roll','긴급 회피','gun',4,1,10,0.42,[],0,0,0,2.4,0.02,0.22,0,0,'dodge','gun_move','이동 방향(멈춰 있으면 바라보는 방향)으로 2.4m 미끄러지기 · 공격·무적 없음 · 이탈사격과 이동 잠금 공유')]);
 /** Manual counter of a perfect 수호태세 (no own cooldown, one per perfect guard). Mirrors GfSkills.Riposte. */
 export const RIPOSTE = freeze({id:'guard_riposte',nameKo:'반격',mult:1.6,cap:3,radius:1.9,contact:0.15,window:0.9,perfect:0.18,guard:0.62,reduction:0.5});
 export const MOBILITY_LOCK = 1.5;
@@ -379,7 +379,7 @@ export function resolveCatalog(data){
     // The manifest loot table must equal the rules compiled into this page (and into Unity).
     const {note,...rules}=data.loot;
     check(JSON.stringify(rules)===JSON.stringify(LOOT));
-    // 0.1.18: the published skill table must equal the one compiled into this page and into Unity.
+    // 0.1.19: the published skill table must equal the one compiled into this page and into Unity.
     check(Array.isArray(data.skills) && JSON.stringify(data.skills)===JSON.stringify(SKILLS));
     const stats={};
     const pick=src=>Object.fromEntries(STAT_KEYS.map(k=>{
@@ -437,7 +437,49 @@ export function migrateRoster(r){
     reset017:r.characters.map(c=>[c.characterId,c.level,c.xp])};
 }
 
-export function decode(doc) {
+export const layoutKeys=freeze(['pveSword','pveGun','pvpSword','pvpGun']);
+export function validLayout(value){
+  return value==='' || (typeof value==='string' && /^[0-4]{4}$/.test(value) &&
+    new Set(value.replaceAll('0','')).size===value.replaceAll('0','').length);
+}
+function validateEntry(entry,c){
+  check(object(entry));
+  for(const [key,value] of Object.entries(entry)){
+    check(layoutKeys.includes(key) && validLayout(value));
+    if(c && key.startsWith('pve')){
+      const table=skillsFor(key==='pveGun'?'gun':'greatsword');
+      for(const digit of value) check(digit==='0'||table[digit-1].level<=c.level);
+    }
+  }
+}
+export function decode(doc){
+  const state=decodeRoster(doc);
+  if(!Object.hasOwn(state.hero,'forestSkills019'))return state;
+  try{
+    const data=state.hero.forestSkills019;
+    check(object(data)&&data.version===1&&Object.keys(data).length===2&&object(data.characters));
+    check(Object.keys(data.characters).length<=3);
+    for(const [id,entry] of Object.entries(data.characters)){
+      check(idOk(id));
+      validateEntry(entry,state.roster.characters.find(c=>c.characterId===id));
+    }
+  }catch{throw Error('invalid-presets')}
+  return state;
+}
+export function snapshot(state,id){
+  const entries=state.hero.forestSkills019?.characters;
+  const entry=entries&&Object.hasOwn(entries,id)?entries[id]:{};
+  return Object.freeze(Object.fromEntries(layoutKeys.map(k=>[k,entry[k]??''])));
+}
+export function echoedProfile(p,current,frozen){
+  const clean={...p};
+  for(const k of layoutKeys){
+    check(Object.hasOwn(clean,k)&&clean[k]===frozen[k]);
+    delete clean[k];
+  }
+  return profile(clean,current);
+}
+function decodeRoster(doc) {
   if (doc!==null) {
     check(object(doc) && doc.version===1 && Number.isSafeInteger(doc.revision) && doc.revision>0 &&
       Object.keys(doc).length===3 && object(doc.payload) && Object.keys(doc.payload).length);
@@ -490,7 +532,36 @@ export function merge(doc,base,next,guard) {
   check(object(next) && next.schema===2 && JSON.stringify(next.reset017)===JSON.stringify(live.roster.reset017));
   guard?.(live.roster);
   check(Number.isSafeInteger(live.revision+1));
-  const hero=JSON.stringify({...live.hero,forestRoster015:next});
+  const updated={...live.hero,forestRoster015:next};
+  if(updated.forestSkills019 && live.roster.characters.some(c=>!next.characters.some(n=>n.characterId===c.characterId)))
+    prune(updated.forestSkills019.characters,next);
+  return envelope(doc,live,updated);
+}
+function prune(entries,roster){
+  for(const id of Object.keys(entries))
+    if(!roster.characters.some(c=>c.characterId===id))delete entries[id];
+}
+export function savePresets(doc,base,id,entry){
+  const live=decode(doc);
+  if(live.migrated || live.revision<base.revision || live.roster.selectedId!==id ||
+     JSON.stringify(live.roster)!==JSON.stringify(base.roster) ||
+     JSON.stringify(live.hero.forestSkills019)!==JSON.stringify(base.hero.forestSkills019))
+    throw Error('conflict');
+  const c=live.roster.characters.find(c=>c.characterId===id);
+  check(c);
+  validateEntry(entry,c);
+  const entries=live.hero.forestSkills019?.characters??{};
+  prune(entries,live.roster);
+  const fields=Object.entries(entry).filter(([,v])=>v!=='');
+  if(fields.length)Object.defineProperty(entries,id,{value:Object.fromEntries(fields),enumerable:true,configurable:true});
+  else delete entries[id];
+  if(Object.keys(entries).length)live.hero.forestSkills019={version:1,characters:entries};
+  else delete live.hero.forestSkills019;
+  return envelope(doc,live,live.hero);
+}
+function envelope(doc,live,updated){
+  check(Number.isSafeInteger(live.revision+1));
+  const hero=JSON.stringify(updated);
   check(hero.length<=65536);
   const result={version:1,revision:live.revision+1,payload:{...doc?.payload,hero}};
   check(!decode(result).migrated);

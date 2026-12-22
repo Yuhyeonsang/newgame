@@ -1,5 +1,5 @@
-import {connect} from './auth.js?v=028-goblin';
-import {transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown} from './forest.js?v=032-skills';
+import {connect} from './auth.js?v=029-goblin';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown} from './forest.js?v=033-presets';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -10,7 +10,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.18-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.19-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -155,12 +155,13 @@ function forestDrops(c){
     '<b>고정 옵션 방어구·장신구 · 같은 외형, 모든 몬스터 · 확률 낮음</b>'+variants;
 }
 
-// 0.1.18 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
+// 0.1.19 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
 function forestSkills(c){
   const weapon=c?.equipped?.find(id=>slotOf(id)==='weapon');
   const kind=weapon?(baseOf(weapon)==='gun_basic'?'gun':'greatsword'):(c?.job==='gun'?'gun':'greatsword');
   const cdr=(catalog&&c&&loadout(c,c.equipped,catalog)?.cdr)||0;
   const level=c?.level??1;
+  const layout=snapshot(session.base,c.characterId)[kind==='gun'?'pveGun':'pveSword']||'1234';
   const rows=skillsFor(kind).map(s=>{
     const open=level>=s.level, cd=skillCooldown(s.cooldown,cdr);
     const hits=s.role==='guard'?'막기 '+num(s.duration)+'초 · 받는 피해 절반(최소 1) · 첫 '+num(RIPOSTE.perfect)+'초 정면 근접 1회 무효 → '+
@@ -168,16 +169,69 @@ function forestSkills(c){
       s.role==='dodge'?num(s.move)+'m 회피 · 공격·무적 없음 · 이동 스킬 사용 후 '+num(MOBILITY_LOCK)+'초 이동 잠금 공유':
       s.kind==='gun'?(s.events.length>1?s.events.length+'발 × ':'')+'피해 '+num(s.mult)+'배 · 탄마다 '+s.cap+'명':
       (s.events.length>1?s.events.length+'회 × ':'')+'피해 '+num(s.mult)+'배 · 최대 '+s.cap+'명';
-    return '<p class="rarity"><b>['+SKILL_KEYS[s.slot-1]+'] '+esc(s.nameKo)+'</b> · Lv.'+s.level+' '+(open?'사용 가능':'잠김')+
+    return '<p class="rarity"><b>['+(SKILL_KEYS[layout.indexOf(String(s.slot))]||'미배치')+'] '+esc(s.nameKo)+'</b> · Lv.'+s.level+' '+(open?'사용 가능':'잠김')+
       ' · 쿨다운 '+num(cd)+'초'+(cdr?' (기본 '+num(s.cooldown)+'초, -'+cdr+'%)':'')+' · '+hits+'<br>'+esc(s.descKo)+'</p>';
   }).join('');
   return '<b>스킬 · '+(kind==='gun'?'총':'대검')+' (장착 무기 기준 · 레벨 '+level+')</b>'+
-    '<p class="rarity">공격 스킬은 레벨 1·3·5, 4번 칸 방어 스킬은 레벨 1에 자동 등록 · 휴대폰은 왼쪽 아래 큰 방어 버튼과 그 위·오른쪽 스킬 버튼, PC는 Q R F G 또는 1 2 3 4 · 스킬북은 아직 없음 · '+
+    '<p class="rarity">공격 스킬은 레벨 1·3·5, 방어 스킬은 레벨 1에 습득 · 휴대폰은 왼쪽 아래 큰 4번 버튼과 그 위·오른쪽 스킬 버튼, PC는 Q R F G 또는 1 2 3 4 · 스킬북은 아직 없음 · '+
     '안전지대에서는 사용 불가 · 시전 중과 끝난 뒤 0.35초는 기본 공격과 다른 스킬이 멈춤</p>'+rows+
     '<p class="rarity">피해 = (무기 피해 + 공격) × 배율 · 흡혈·처치 보상은 기본 공격과 같음 · 특수/스킬 쿨다운 옵션은 특수 공격과 스킬 모두에 같은 비율로 적용 · '+
     '청록 막대(자동 특수 충전)는 기존 특수 공격 전용이며 스킬은 충전을 쓰지 않습니다 · 무기 종류를 바꾸면 그 무기의 스킬로 바뀌고 쿨다운은 이어집니다</p>';
 }
 
+let draft, mode, weaponTab, physical, expected, saving=false;
+const presetKey=()=>mode+weaponTab;
+const presetSkills=()=>skillsFor(weaponTab==='Sword'?'greatsword':'gun');
+function presetMenu(c){
+  const list=presetSkills(), layout=draft[presetKey()]||'1234';
+  const tab=(id,label,on)=>'<button id="'+id+'" aria-pressed="'+on+'">'+label+'</button>';
+  return '<h2>스킬 배치 · Lv.'+c.level+'</h2>'+
+    '<div class="pair">'+tab('pve','PvE 사냥',mode==='pve')+tab('pvp','PvP 연습',mode==='pvp')+
+    tab('Sword','대검',weaponTab==='Sword')+tab('Gun','총',weaponTab==='Gun')+'</div>'+
+    (mode==='pvp'?'<strong>연습용 기본 스킬 4종 · 레벨 제한 없음<br>PvP 전체 스킬 업데이트 후 적용</strong>':
+    '<span>이동 중에는 이동 방향, 멈추면 바라보는 방향으로 사용합니다. 기본 배치의 잠긴 스킬은 편집 시 빈칸이 됩니다.</span>')+
+    '<div class="pair slots">'+[...layout].map((d,i)=>{
+      const a=list[d-1];
+      return tab('slot'+i,SKILL_KEYS[i]+(i===3?' · 큰 슬롯':'')+'<small>'+(a?a.nameKo+(mode==='pve'&&a.level>c.level?' 🔒':''):'빈칸')+'</small>',physical===i);
+    }).join('')+'</div>'+
+    '<b>'+SKILL_KEYS[physical]+'에 배치 · 이미 배치한 스킬은 이동합니다</b>'+
+    button('set0','빈칸으로 두기')+list.map(a=>{
+      const locked=mode==='pve'&&a.level>c.level;
+      return '<button class="ability" id="set'+a.slot+'" '+(locked?'disabled':'')+'>'+a.nameKo+' · '+
+        (mode==='pvp'?'기본':('Lv.'+a.level+(locked?' 잠김':' 습득')))+'<small>'+esc(a.descKo)+'</small></button>';
+    }).join('')+button('defaults','이 탭 기본 배치로 되돌리기')+
+    '<span>저장해야 모든 탭의 변경이 반영됩니다.</span>'+button('saveSkills','배치 저장',true);
+}
+async function editSkills(s,id){
+  const key=presetKey(), c=selected(s);
+  if(id==='pve'||id==='pvp')mode=id;
+  else if(id==='Gun'||id==='Sword')weaponTab=id;
+  else if(/^slot[0-3]$/.test(id))physical=Number(id.at(-1));
+  else if(id==='defaults')draft[key]='';
+  else if(/^set[0-4]$/.test(id)){
+    const digit=id.at(-1), list=presetSkills();
+    const allowed=d=>d==='0'||mode==='pvp'||list[d-1].level<=c.level;
+    if(!allowed(digit))return;
+    const slots=[...(draft[key]||'1234')].map(d=>d===digit||!allowed(d)?'0':d);
+    slots[physical]=digit;
+    draft[key]=slots.join('');
+  }else if(id==='saveSkills'){
+    saving=true;
+    try{
+      if(!await flush(s)||!active(s))return;
+      if(!await commit(s,s.roster,null,{expected,id:c.characterId,entry:{...draft}}))return;
+      if(!active(s))return;
+      notice='스킬 배치를 저장했습니다.';
+      if(page==='skills')render('lobby');
+    }finally{saving=false;if(active(s))status()}
+    return;
+  }else return;
+  const top=document.querySelector('.content').scrollTop;
+  render();
+  document.querySelector('.content').scrollTop=top;
+}
+
+const invalidPresets='스킬 배치 형식이나 버전을 확인할 수 없어 저장을 중단했습니다. 기존 기록은 유지됩니다.';
 function status(){
   const s=session;
   $('retry').hidden=!s?.error;
@@ -240,7 +294,12 @@ function sprite(type){
   portrait($('hero'),worn,type);
 }
 function render(next=page){
-  if(next!==page && page==='lobby' && ['maps','select','info','social'].includes(next) && !history.state?.forestMenu)
+  if(next==='skills'&&page!==next){
+    expected=session.base;
+    draft={...snapshot(expected,selected(session).characterId)};
+    physical=0; mode='pve'; weaponTab=selected(session).job==='gun'?'Gun':'Sword';
+  }
+  if(next!==page && page==='lobby' && ['skills','maps','select','info','social'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
   if(next==='info'&&page!==next){inStorage=false;focusItem=selected(session).bag[0]}
   page=next;
@@ -270,13 +329,14 @@ function render(next=page){
       <p>중복확인은 ${s?.uid?'이 Google 계정':'이 브라우저의 게스트 기록'} 안의 캐릭터만 비교합니다(영문 대소문자 구분 없음). 다른 계정과의 중복은 아직 확인하지 않습니다. 생성 후 이름과 직업은 변경할 수 없습니다.</p>
       ${button('create','생성하고 입장',true)}</form>`+(c?button('switch','목록으로'):leave);break;
     case 'lobby':
-      html='<aside>'+button('switch',icon('people')+'캐릭터')+button('info',icon('torso_leather')+'장비')+'</aside>'+
+      html='<aside>'+button('switch',icon('people')+'캐릭터')+button('info',icon('torso_leather')+'장비')+button('skills',icon('gs_basic')+'스킬')+'</aside>'+
         '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span class="'+rarityClass(id)+'" title="'+esc(displayName(id))+'">'+icon(id)+'<span class="sr">'+esc(displayName(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
         button('hunt',icon('gs_basic')+'사냥터 선택  ›',true)+'</div>';break;
+    case 'skills':html=presetMenu(c);break;
     case 'info':html=inventory(c);break;
     case 'social':
       html=`<h2>소셜</h2>
-        <strong>1대1 연습 대전 · PvP 알파</strong>
+        <strong>1대1 연습 대전 · PvP 알파<br>연습용 기본 스킬 배치 · PvP 전체 스킬 업데이트 후 적용</strong>
         <div>빠른 대전 또는 친구 대전<br>현재 무기와 옷차림으로 참가합니다. 능력치는 대전 전용입니다.</div>
         <div>랭크·보상 없음 · PvE 기록에 저장되지 않습니다.<br>무료 소규모 테스트로 참여 인원이 제한될 수 있습니다.</div>
         <a class="duel" href="https://night-rift-pvp-alpha.dbgustkd9425.workers.dev/${duelFragment(c)}" target="_blank" rel="noopener noreferrer">1대1 연습 대전 열기 (새 탭)</a>
@@ -287,7 +347,7 @@ function render(next=page){
       html='<h2>고블린 숲</h2>'+button('start','사냥 시작',true)+
         '<div class="forest-drops" role="region" aria-label="획득 장비" tabindex="0">'+forestSkills(c)+forestDrops(c)+'</div>'+back;break;
   }
-  const tab={lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
+  const tab={skills:'home',lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
   document.querySelector('article').className=tab?'game':'';
   if(tab){
     const profileBar='<div class="profile"><div><strong>'+esc(c.name)+'</strong> <b>Lv.'+c.level+'</b><small>'+jobs[c.job]+' · XP '+c.xp+'/'+nextXp(c.level)+'</small>'+
@@ -335,16 +395,17 @@ async function open(uid){
     }
     s.roster=structuredClone(s.base.roster);
     render(selected(s)?'lobby':'create');
-  }catch{
-    if(session===s){s.error='불러오기 실패 · 연결과 저장 데이터를 확인하세요.';status()}
+  }catch(e){
+    if(session===s){s.error=e.message==='invalid-presets'?invalidPresets:'불러오기 실패 · 연결과 저장 데이터를 확인하세요.';status()}
   }
 }
 
 /** One transaction: write `roster` if the stored roster still equals s.base, then adopt the stored result. */
-async function commit(s,roster,guard){
+async function commit(s,roster,guard,preset){
   try{
     const update=doc=>{
       if(!active(s))throw Error();
+      if(preset)return savePresets(doc,preset.expected,preset.id,preset.entry);
       return merge(doc,s.base,roster,guard);
     };
     let doc;
@@ -362,7 +423,7 @@ async function commit(s,roster,guard){
     s.saved=true;s.error='';
     return true;
   }catch(e){
-    if(active(s))s.error=e.message==='conflict'?'다른 창의 기록과 충돌 · 저장 중단. 새로고침하면 이 창의 변경이 사라집니다.':
+    if(active(s))s.error=e.message==='invalid-presets'?invalidPresets:e.message==='conflict'?'다른 창의 기록과 충돌 · 저장 중단. 새로고침하면 이 창의 변경이 사라집니다.':
       e.message==='duplicate'?'이 계정에 같은 이름이 생겼습니다 · 다른 이름을 입력하세요.':
       '저장 실패 · 창을 닫지 말고 연결 확인 후 다시 시도하세요.';
     return false;
@@ -394,14 +455,15 @@ async function flush(s){
   return ok;
 }
 
+let frozen;
 const matchingFrame=(version,source)=>version===BRIDGE&&frame?.isConnected&&source===frame.contentWindow;
-window.RiftForestLoad=(version,source)=>active(session)&&matchingFrame(version,source)?JSON.stringify(selected(session)):'';
+window.RiftForestLoad=(version,source)=>active(session)&&matchingFrame(version,source)?JSON.stringify({...selected(session),...frozen}):'';
 window.RiftForestSave=(p,version,source)=>{
   const s=session;
   if(!active(s)||!matchingFrame(version,source)||!Array.isArray(p?.storage)||s.leaving)return false;
   try{
     const current=selected(s);
-    const next=profile(p,current);
+    const next=echoedProfile(p,current,frozen);
     // Static items never vanish; a sold instance must be paid for; seq/rolls/progress never go back.
     if(!bridgeAccepts(current,next))return false;
     if(JSON.stringify(next)!==JSON.stringify(current)){
@@ -413,6 +475,7 @@ window.RiftForestSave=(p,version,source)=>{
   }catch{return false}
 };
 function enter(){
+  frozen=snapshot(session.base,selected(session).characterId);
   if(history.state?.forestMenu)history.replaceState({hunt:true},'');
   else history.pushState({hunt:true},'');
   frame=document.createElement('iframe');
@@ -504,7 +567,7 @@ document.addEventListener('pointerup',e=>{
 },true);
 $('panel').onclick=async e=>{
   const target=e.target.closest('button');
-  if(!target||target.disabled||frame)return;
+  if(!target||target.disabled||frame||saving)return;
   const id=target.id,s=session;
   if(tabTap&&(id==='bag'||id==='storage')){
     const ghost=Date.now()-tabTap.t<TAB_GHOST;
@@ -524,6 +587,7 @@ $('panel').onclick=async e=>{
     return;
   }
   if(!active(s)||!s.roster)return;
+  if(page==='skills' && /^(pve|pvp|Sword|Gun|slot[0-3]|set[0-4]|defaults|saveSkills)$/.test(id))return editSkills(s,id);
   if(id==='dupcheck'&&page==='create'){
     const raw=$('name').value, problem=checkName(s,raw);
     nameCheck={value:raw,ok:!problem};
@@ -537,11 +601,26 @@ $('panel').onclick=async e=>{
     return;
   }
   if(id.startsWith('pick'))return choose(s,s.roster.characters[Number(id.slice(4))]);
+  if(id==='skills' && page==='lobby'){
+    target.disabled=true;
+    try{
+      if(await flush(s)&&active(s)&&page==='lobby')render('skills');
+    }finally{target.disabled=false}
+    return;
+  }
   if(id==='start'){
     target.disabled=true;
-    const ok=await flush(s);
-    target.disabled=false;
-    if(ok&&active(s)&&page==='forest'&&!frame)enter();
+    try{
+      if(!await flush(s))return;
+      const latest=decode(s.uid?await auth.read(s.uid):guestRead());
+      if(!active(s)||page!=='forest'||frame)return;
+      if(latest.revision<s.base.revision||latest.migrated||JSON.stringify(latest.roster)!==JSON.stringify(s.roster))
+        throw Error('conflict');
+      s.base=latest;
+      enter();
+    }catch(e){
+      if(active(s)){s.error=e.message==='invalid-presets'?invalidPresets:'최신 저장 기록을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.';status()}
+    }finally{target.disabled=false}
     return;
   }
   if(page==='info'){

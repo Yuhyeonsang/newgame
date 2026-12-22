@@ -1,5 +1,5 @@
-import {connect} from './auth.js?v=029-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown} from './forest.js?v=033-presets';
+import {connect} from './auth.js?v=030-goblin';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown} from './forest.js?v=034-charge-fx';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -10,7 +10,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.19-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.20-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -155,7 +155,7 @@ function forestDrops(c){
     '<b>고정 옵션 방어구·장신구 · 같은 외형, 모든 몬스터 · 확률 낮음</b>'+variants;
 }
 
-// 0.1.19 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
+// 0.1.20 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
 function forestSkills(c){
   const weapon=c?.equipped?.find(id=>slotOf(id)==='weapon');
   const kind=weapon?(baseOf(weapon)==='gun_basic'?'gun':'greatsword'):(c?.job==='gun'?'gun':'greatsword');
@@ -173,7 +173,7 @@ function forestSkills(c){
       ' · 쿨다운 '+num(cd)+'초'+(cdr?' (기본 '+num(s.cooldown)+'초, -'+cdr+'%)':'')+' · '+hits+'<br>'+esc(s.descKo)+'</p>';
   }).join('');
   return '<b>스킬 · '+(kind==='gun'?'총':'대검')+' (장착 무기 기준 · 레벨 '+level+')</b>'+
-    '<p class="rarity">공격 스킬은 레벨 1·3·5, 방어 스킬은 레벨 1에 습득 · 휴대폰은 왼쪽 아래 큰 4번 버튼과 그 위·오른쪽 스킬 버튼, PC는 Q R F G 또는 1 2 3 4 · 스킬북은 아직 없음 · '+
+    '<p class="rarity">공격 스킬은 레벨 1·3·5, 방어 스킬은 레벨 1에 습득 · 휴대폰은 왼쪽 아래 큰 4번 버튼과 그 위·오른쪽 스킬 버튼, PC는 Q R F G 또는 1 2 3 4 · 균열참·낙성격은 짧게 눌러 가까이, 0.5초 이상 눌러 최대 거리까지 충전합니다. 놓는 순간 이동 방향으로, 정지 중에는 바라보는 방향으로 발동합니다 · '+
     '안전지대에서는 사용 불가 · 시전 중과 끝난 뒤 0.35초는 기본 공격과 다른 스킬이 멈춤</p>'+rows+
     '<p class="rarity">피해 = (무기 피해 + 공격) × 배율 · 흡혈·처치 보상은 기본 공격과 같음 · 특수/스킬 쿨다운 옵션은 특수 공격과 스킬 모두에 같은 비율로 적용 · '+
     '청록 막대(자동 특수 충전)는 기존 특수 공격 전용이며 스킬은 충전을 쓰지 않습니다 · 무기 종류를 바꾸면 그 무기의 스킬로 바뀌고 쿨다운은 이어집니다</p>';

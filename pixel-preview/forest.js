@@ -1,5 +1,5 @@
-export const VERSION = '0.1.20-goblin';
-export const BRIDGE = '030-goblin';
+export const VERSION = '0.1.21-goblin';
+export const BRIDGE = '031-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
 // so the old fixed options read as 고정 고급/고정 희귀 and never collide with a rolled 희귀.
@@ -471,6 +471,39 @@ export function snapshot(state,id){
   const entry=entries&&Object.hasOwn(entries,id)?entries[id]:{};
   return Object.freeze(Object.fromEntries(layoutKeys.map(k=>[k,entry[k]??''])));
 }
+// ---- 1대1 연습 (PvP) lobby request --------------------------------------------------------------
+// The only data a PvP frame ever receives: no name, uid, profile, token, stats or character id.
+export const PVP_OPS = freeze(['quick','create','join']);
+const PVP_PARTS = freeze({pants:1,shoes:2,armor:4});
+/** Raw room code exactly as typed: 6 uppercase ASCII letters/digits. No trimming or case folding. */
+export const validRoomCode = code => typeof code==='string' && /^[A-HJ-NP-Z2-9]{8}$/.test(code);
+const pvpSlots = s => typeof s==='string' && /^[0-4]{4}$/.test(s) && validLayout(s);
+/** Exact shape check of a PvP config: {op,code (join only),kind,mask,slots}, nothing else. */
+export function validPvpConfig(c){
+  if(!object(c) || !PVP_OPS.includes(c.op)) return false;
+  const keys=c.op==='join'?['op','code','kind','mask','slots']:['op','kind','mask','slots'];
+  const own=Object.keys(c);
+  return own.length===keys.length && keys.every(k=>Object.hasOwn(c,k)) &&
+    (c.op!=='join' || validRoomCode(c.code)) && (c.kind==='sword' || c.kind==='gun') &&
+    Number.isInteger(c.mask) && c.mask>=0 && c.mask<=7 && pvpSlots(c.slots);
+}
+/**
+ * art = visibleArt(c.equipped,c.job) ({weapon:'gs'|'gun',parts:['pants'|'shoes'|'armor',...]}),
+ * layouts = snapshot(base,selectedId). Omitted ('') PvP layout = '1234'; an explicit '0000' is kept.
+ * Returns a frozen minimal config, or null when anything is off.
+ */
+export function pvpRequest(op,art,layouts,code){
+  if(!PVP_OPS.includes(op) || !object(art) || !Array.isArray(art.parts) || !object(layouts)) return null;
+  const kind=art.weapon==='gun'?'gun':art.weapon==='gs'?'sword':null;
+  if(!kind || !art.parts.every(p=>Object.hasOwn(PVP_PARTS,p))) return null;
+  const mask=art.parts.reduce((m,p)=>m|PVP_PARTS[p],0);
+  const raw=layouts[kind==='gun'?'pvpGun':'pvpSword'];
+  const slots=raw===undefined||raw===''?'1234':raw;
+  if(!pvpSlots(slots)) return null;
+  const config=op==='join'?{op,code,kind,mask,slots}:code===undefined?{op,kind,mask,slots}:null;
+  return config && validPvpConfig(config) ? freeze(config) : null;
+}
+
 export function echoedProfile(p,current,frozen){
   const clean={...p};
   for(const k of layoutKeys){

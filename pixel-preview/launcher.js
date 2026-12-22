@@ -1,16 +1,17 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown} from './forest.js?v=034-charge-fx';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig} from './forest.js?v=cache035-unity-pvp';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
-let auth, session, frame, page='login', job='greatsword', ready=false, notice='';
+// frameMode: 'pve' (hunt) or 'pvp' (1대1 연습). pvpConfig exists only while a matching pvp frame is attached.
+let auth, session, frame, frameMode=null, pvpConfig=null, page='login', job='greatsword', ready=false, notice='';
 const selected=s=>s?.roster?.characters.find(c=>c.characterId===s.roster.selectedId);
 const active=s=>s && s===session && (!s.uid || auth?.uid()===s.uid);
 const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.20-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.21-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -188,7 +189,7 @@ function presetMenu(c){
   return '<h2>스킬 배치 · Lv.'+c.level+'</h2>'+
     '<div class="pair">'+tab('pve','PvE 사냥',mode==='pve')+tab('pvp','PvP 연습',mode==='pvp')+
     tab('Sword','대검',weaponTab==='Sword')+tab('Gun','총',weaponTab==='Gun')+'</div>'+
-    (mode==='pvp'?'<strong>연습용 기본 스킬 4종 · 레벨 제한 없음<br>PvP 전체 스킬 업데이트 후 적용</strong>':
+    (mode==='pvp'?'<strong>1대1 연습용 기본 스킬 4종 · 레벨 제한 없음<br>저장한 배치가 소셜 › 1대1 연습에 적용됩니다</strong>':
     '<span>이동 중에는 이동 방향, 멈추면 바라보는 방향으로 사용합니다. 기본 배치의 잠긴 스킬은 편집 시 빈칸이 됩니다.</span>')+
     '<div class="pair slots">'+[...layout].map((d,i)=>{
       const a=list[d-1];
@@ -235,7 +236,8 @@ const invalidPresets='스킬 배치 형식이나 버전을 확인할 수 없어 
 function status(){
   const s=session;
   $('retry').hidden=!s?.error;
-  $('status').textContent=notice || s?.error || (!s ? (ready?'모험을 시작하세요':'로그인 상태 확인 중…') :
+  // Active PvP never touches the save, so don't show a leftover PvE "saved" state there.
+  $('status').textContent=notice || s?.error || (frameMode==='pvp' ? '연습 대전 · 성장 저장 없음' : !s ?(ready?'모험을 시작하세요':'로그인 상태 확인 중…') :
     !s.roster?'캐릭터 확인 중…':s.dirty?'저장 대기 중 · 창을 닫지 마세요':
     (s.uid?'Google 계정':'게스트 · 이 기기')+(s.saved?' · 저장 완료':''));
 }
@@ -252,11 +254,6 @@ function visibleArt(equipped,type){
   const weapon=worn.includes('gun_basic')||(!worn.includes('gs_basic')&&type==='gun')?'gun':'gs';
   const parts=clothing.filter(([id])=>worn.includes(id)).map(([,part])=>part);
   return {weapon,parts,worn};
-}
-function duelFragment(c){
-  const {weapon,parts}=visibleArt(c.equipped,c.job);
-  const mask=clothing.reduce((bits,[,part],i)=>parts.includes(part)?bits|(1<<i):bits,0);
-  return '#a='+(weapon==='gun'?'g':'s')+mask;
 }
 function portrait(host,equipped,type){
   const {weapon,parts,worn}=visibleArt(equipped,type);
@@ -336,11 +333,14 @@ function render(next=page){
     case 'info':html=inventory(c);break;
     case 'social':
       html=`<h2>소셜</h2>
-        <strong>1대1 연습 대전 · PvP 알파<br>연습용 기본 스킬 배치 · PvP 전체 스킬 업데이트 후 적용</strong>
-        <div>빠른 대전 또는 친구 대전<br>현재 무기와 옷차림으로 참가합니다. 능력치는 대전 전용입니다.</div>
-        <div>랭크·보상 없음 · PvE 기록에 저장되지 않습니다.<br>무료 소규모 테스트로 참여 인원이 제한될 수 있습니다.</div>
-        <a class="duel" href="https://night-rift-pvp-alpha.dbgustkd9425.workers.dev/${duelFragment(c)}" target="_blank" rel="noopener noreferrer">1대1 연습 대전 열기 (새 탭)</a>
-        <div>대전 탭을 닫으면 기존 게임으로 돌아옵니다.</div>
+        <strong>1대1 연습 · 일반 능력치<br>저장한 PvP 연습 스킬 배치로 참가합니다</strong>
+        <div>현재 무기와 옷차림으로 참가합니다. 능력치는 모두 같은 일반 능력치입니다.</div>
+        <div>랭크·경험치·장비·금화 등 PvE 보상 없음 · 사냥 기록에 저장되지 않습니다.<br>무료 소규모 테스트로 참여 인원이 제한될 수 있습니다.</div>
+        ${button('pvpQuick','빠른 대전',true)}${button('pvpCreate','방 만들기')}
+        <label for="pvpCode">친구 방 코드 · 영문 대문자·숫자 8자 (I·O·0·1 제외)</label>
+        <input id="pvpCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD2345">
+        ${button('pvpJoin','친구 방 참가')}
+        <div>← 로비 버튼이나 뒤로 가기로 대전을 나오면 이 화면으로 돌아옵니다.</div>
         <div class="row"><button disabled>친구 · 준비 중</button><button disabled>파티 · 준비 중</button></div>`;break;
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
@@ -367,11 +367,21 @@ function render(next=page){
   status();
 }
 
+// Terminal, idempotent PvP teardown: config is gone first, then the adapter is told to leave (same-origin only).
+function leavePvp(f){
+  pvpConfig=null;
+  if(!f||f.dataset.pvpLeft)return;
+  f.dataset.pvpLeft='1';
+  try{const w=f.contentWindow;if(w&&typeof w.ForestPvpLeave==='function')w.ForestPvpLeave()}catch{}
+}
 function detach(){
+  if(frameMode==='pvp')leavePvp(frame);
+  pvpConfig=null; frameMode=null;
   frame?.remove(); frame=null;
   document.body.classList.remove('play');
   document.querySelector('main').hidden=false;
   $('back').hidden=true;
+  status();
 }
 async function open(uid){
   detach();
@@ -456,11 +466,17 @@ async function flush(s){
 }
 
 let frozen;
-const matchingFrame=(version,source)=>version===BRIDGE&&frame?.isConnected&&source===frame.contentWindow;
-window.RiftForestLoad=(version,source)=>active(session)&&matchingFrame(version,source)?JSON.stringify({...selected(session),...frozen}):'';
+const matchingFrame=(mode,version,source)=>frameMode===mode&&version===BRIDGE&&!!frame?.isConnected&&source===frame.contentWindow;
+// PvE bridge: never answers a pvp frame, whatever its origin or bridge version.
+window.RiftForestLoad=(version,source)=>frameMode!=='pvp'&&active(session)&&matchingFrame('pve',version,source)?JSON.stringify({...selected(session),...frozen}):'';
+// PvP config: a fresh frozen copy of the minimal request, only for the attached matching pvp frame.
+window.RiftPvpConfig=(version,source)=>{
+  if(frameMode!=='pvp'||!pvpConfig||!active(session)||!matchingFrame('pvp',version,source)||!validPvpConfig(pvpConfig))return null;
+  return Object.freeze({...pvpConfig});
+};
 window.RiftForestSave=(p,version,source)=>{
   const s=session;
-  if(!active(s)||!matchingFrame(version,source)||!Array.isArray(p?.storage)||s.leaving)return false;
+  if(frameMode==='pvp'||!active(s)||!matchingFrame('pve',version,source)||!Array.isArray(p?.storage)||s.leaving)return false;
   try{
     const current=selected(s);
     const next=echoedProfile(p,current,frozen);
@@ -474,21 +490,43 @@ window.RiftForestSave=(p,version,source)=>{
     return true;
   }catch{return false}
 };
-function enter(){
-  frozen=snapshot(session.base,selected(session).characterId);
+function attach(mode,title,src){
   if(history.state?.forestMenu)history.replaceState({hunt:true},'');
   else history.pushState({hunt:true},'');
+  frameMode=mode;
   frame=document.createElement('iframe');
-  frame.title='고블린 숲';
-  frame.src='./hunt.html?v='+BRIDGE;
+  frame.title=title;
+  frame.src=src;
   document.querySelector('main').hidden=true;
   $('back').hidden=false;
   document.body.classList.add('play');
   document.body.append(frame);
+  status();
+  // PvP only: the user's lobby click is the entry gesture; hand focus to the duel frame (hunt.html re-checks).
+  if(mode==='pvp')try{frame.focus()}catch{}
+}
+function enter(){
+  frozen=snapshot(session.base,selected(session).characterId);
+  attach('pve','고블린 숲','./hunt.html?v='+BRIDGE);
+}
+// Same Unity scene/loader as the hunt, explicit pvp mode. Nothing of the save is handed over beyond `config`.
+function enterPvp(config){
+  frozen=undefined;
+  pvpConfig=config;
+  attach('pvp','1대1 연습','./hunt.html?v='+BRIDGE+'&mode=pvp');
 }
 async function home(){
   const s=session;
   if(!frame||s.leaving)return;
+  if(frameMode==='pvp'){
+    // Leaving PvP never writes the gameplay save.
+    leavePvp(frame);
+    detach();render('social');
+    // Back from the social page still returns to the lobby, like any other menu.
+    if(history.state?.hunt)history.replaceState({forestMenu:true},'');
+    else if(!history.state?.forestMenu)history.pushState({forestMenu:true},'');
+    return;
+  }
   s.leaving=true;
   frame.style.pointerEvents='none';
   frame.blur();
@@ -605,6 +643,27 @@ $('panel').onclick=async e=>{
     target.disabled=true;
     try{
       if(await flush(s)&&active(s)&&page==='lobby')render('skills');
+    }finally{target.disabled=false}
+    return;
+  }
+  const pvpOp={pvpQuick:'quick',pvpCreate:'create',pvpJoin:'join'}[id];
+  if(pvpOp&&page==='social'){
+    // Raw code exactly as typed; nothing else from the input is ever used.
+    const code=pvpOp==='join'?$('pvpCode')?.value:undefined;
+    if(pvpOp==='join'&&!validRoomCode(code)){
+      const problem='방 코드는 영문 대문자와 숫자 8자입니다 (I·O·0·1 제외, 예: ABCD2345).';
+      $('pvpCode').setCustomValidity(problem);$('pvpCode').reportValidity();notice=problem;status();
+      return;
+    }
+    target.disabled=true;
+    try{
+      // Pre-existing normal flush (no-op when nothing is pending). PvP itself never writes the save.
+      if(!await flush(s))return;
+      if(!active(s)||page!=='social'||frame)return;
+      const c=selected(s);
+      const config=pvpRequest(pvpOp,visibleArt(c.equipped,c.job),snapshot(s.base,c.characterId),code);
+      if(!config){notice='1대1 연습 설정을 확인할 수 없습니다 · 스킬 배치를 다시 저장해 주세요.';status();return}
+      enterPvp(config);
     }finally{target.disabled=false}
     return;
   }

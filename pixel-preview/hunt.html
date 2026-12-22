@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ko">
-  <head><base href="./unity-0.1.20-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
+  <head><base href="./unity-0.1.21-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>고블린 숲 · 0.1.20-goblin</title>
+    <title>고블린 숲 · 0.1.21-goblin</title>
     <link rel="shortcut icon" href="TemplateData/favicon.ico">
     <link rel="stylesheet" href="TemplateData/style.css">
   <style>body{margin:0;background:#10131d}#unity-container,#unity-canvas{width:100%!important;height:100%!important}#unity-footer{display:none}</style></head>
@@ -61,7 +61,7 @@
         streamingAssetsUrl: "StreamingAssets",
         companyName: "LocalPlaytest",
         productName: "NightRiftPlaytest",
-        productVersion: "0.1.20-goblin",
+        productVersion: "0.1.21-goblin",
         showBanner: unityShowBanner,
         // errorHandler: function(err, url, line) {
         //    alert("error " + err + " occurred at line " + line);
@@ -108,10 +108,11 @@
         canvas.style.height = "720px";
       }
 
+      function startUnity() {
       document.querySelector("#unity-loading-bar").style.display = "block";
 
       var script = document.createElement("script");
-      script.src = loaderUrl; script.onerror = () => document.body.innerHTML="<p style=color:white>0.1.20-goblin 사냥 파일을 불러오지 못했습니다.</p>";
+      script.src = loaderUrl; script.onerror = () => document.body.innerHTML="<p style=color:white>0.1.21-goblin 사냥 파일을 불러오지 못했습니다.</p>";
       script.onload = () => {
         createUnityInstance(canvas, config, (progress) => {
           document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
@@ -127,6 +128,106 @@
             };
 
       document.body.appendChild(script);
+      }
+
+      // Explicit mode: no mode = PvE hunt (unchanged), exactly one mode=pvp = 1대1 연습. Anything else fails closed.
+      // PvP: adapter import + parent config + prepare must all succeed before Unity starts. The adapter only
+      // installs the config here; it connects later, when Unity calls its native ForestPvpBootstrap().
+      var PVP_BRIDGE = "031-goblin";
+      var modes = new URLSearchParams(location.search).getAll("mode");
+      var pvpMode = modes.length === 1 && modes[0] === "pvp";
+      function pvpFail(text) {
+        var p = document.createElement("p");
+        p.setAttribute("role", "alert");
+        p.style.cssText = "color:#fff;padding:24px;font:16px/1.5 sans-serif;text-align:center";
+        p.textContent = text;
+        document.body.replaceChildren(p);
+      }
+      function validPvpConfig(c) {
+        if (!c || typeof c !== "object" || Array.isArray(c)) return false;
+        if (["quick", "create", "join"].indexOf(c.op) < 0) return false;
+        var keys = c.op === "join" ? ["op", "code", "kind", "mask", "slots"] : ["op", "kind", "mask", "slots"];
+        var own = Object.keys(c);
+        if (own.length !== keys.length || !keys.every(function (k) { return Object.prototype.hasOwnProperty.call(c, k); })) return false;
+        if (c.op === "join" && !(typeof c.code === "string" && /^[A-HJ-NP-Z2-9]{8}$/.test(c.code))) return false;
+        if (c.kind !== "sword" && c.kind !== "gun") return false;
+        if (!Number.isInteger(c.mask) || c.mask < 0 || c.mask > 7) return false;
+        if (typeof c.slots !== "string" || !/^[0-4]{4}$/.test(c.slots)) return false;
+        var used = c.slots.replace(/0/g, "");
+        return new Set(used).size === used.length;
+      }
+      function pvpCopy(c) {
+        var copy = c.op === "join" ? {op: c.op, code: c.code, kind: c.kind, mask: c.mask, slots: c.slots}
+          : {op: c.op, kind: c.kind, mask: c.mask, slots: c.slots};
+        return Object.freeze(copy);
+      }
+      function parentPvpConfig() {
+        try {
+          if (window.parent === window || typeof window.parent.RiftPvpConfig !== "function") return null;
+          var c = window.parent.RiftPvpConfig(PVP_BRIDGE, window);
+          return validPvpConfig(c) ? pvpCopy(c) : null;
+        } catch (e) { return null; }
+      }
+      // PvP input needs a focused document. Never start Unity unfocused: try programmatic focus first, otherwise
+      // wait (no import, no socket) for one explicit click/tap on an in-frame start prompt.
+      function pvpFocused() {
+        try { window.focus(); } catch (e) {}
+        try { canvas.focus({preventScroll: true}); } catch (e) {}
+        try { return document.hasFocus() === true; } catch (e) { return false; }
+      }
+      function pvpActivate(pvp) {
+        var box = document.createElement("div");
+        box.id = "pvp-activate";
+        box.style.cssText = "position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(16,19,29,.88);cursor:pointer";
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "대전 화면을 눌러 시작";
+        btn.style.cssText = "min-height:48px;padding:12px 28px;font:bold 18px/1.4 sans-serif;color:#fff;background:#2b3350;border:2px solid #fff;border-radius:8px;cursor:pointer";
+        var note = document.createElement("p");
+        note.setAttribute("role", "status");
+        note.setAttribute("aria-live", "polite");
+        note.style.cssText = "margin:0;color:#fff;font:14px/1.5 sans-serif;text-align:center";
+        var started = false;
+        box.onclick = function () {
+          if (started) return;
+          if (!pvpFocused()) {
+            note.textContent = "대전 화면을 활성화하지 못했습니다. 화면을 다시 눌러 주세요.";
+            return;
+          }
+          started = true;
+          box.remove();
+          preparePvp(pvp).catch(function () { pvpFail("1대1 연습을 시작하지 못했습니다. 로비로 돌아가 다시 시도하세요."); });
+        };
+        box.appendChild(btn);
+        box.appendChild(note);
+        document.body.appendChild(box);
+      }
+      async function startPvp() {
+        var pvp = parentPvpConfig();
+        if (!pvp) return pvpFail("1대1 연습 설정을 확인할 수 없습니다. 로비로 돌아가 다시 시도하세요.");
+        if (pvpFocused()) return preparePvp(pvp);
+        pvpActivate(pvp);
+      }
+      async function preparePvp(pvp) {
+        try {
+          await import(new URL("../pvp-unity/transport.mjs", document.baseURI).href);
+        } catch (e) {
+          return pvpFail("1대1 연습 파일을 불러오지 못했습니다. 로비로 돌아가 다시 시도하세요.");
+        }
+        var ok = false;
+        try {
+          var api = window.NightRiftPvp;
+          if (api && typeof api.prepare === "function") {
+            var result = await api.prepare(pvp);
+            ok = result === true;
+          }
+        } catch (e) { ok = false; }
+        if (!ok) return pvpFail("1대1 연습을 준비하지 못했습니다. 로비로 돌아가 다시 시도하세요.");
+        startUnity();
+      }
+      if (modes.length === 0) startUnity();
+      else if (pvpMode) startPvp().catch(function () { pvpFail("1대1 연습을 시작하지 못했습니다. 로비로 돌아가 다시 시도하세요."); });
+      else pvpFail("알 수 없는 게임 모드입니다. 로비로 돌아가 다시 시도하세요.");
 
     </script>
   </body>

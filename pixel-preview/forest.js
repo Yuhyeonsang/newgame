@@ -1,5 +1,5 @@
-export const VERSION = '0.1.17-goblin';
-export const BRIDGE = '027-goblin';
+export const VERSION = '0.1.18-goblin';
+export const BRIDGE = '028-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
 // so the old fixed options read as 고정 고급/고정 희귀 and never collide with a rolled 희귀.
@@ -62,13 +62,36 @@ export const LOOT = freeze({
     freeze({grade:4,nameKo:'전설',weight:40,affixes:5,sale:1200,color:'ffb238'})]),
   affixes:freeze([
     freeze({key:'a',nameKo:'기본 공격 간격',scale:1,...band([5,6,8,10],[9,11,13,15],[5,6,8,10],[9,11,13,15])}),
-    freeze({key:'c',nameKo:'특수 쿨다운',scale:1,...band([10,13,18,25],[20,25,30,35],[10,13,18,25],[20,25,30,35])}),
+    freeze({key:'c',nameKo:'특수/스킬 쿨다운',scale:1,...band([10,13,18,25],[20,25,30,35],[10,13,18,25],[20,25,30,35])}),
     freeze({key:'d',nameKo:'공격력',scale:100,...band([30,40,55,70],[55,70,85,100],[20,25,35,45],[35,45,55,60])}),
     freeze({key:'h',nameKo:'체력',scale:1,...band([3,4,5,7],[5,7,8,10],[3,4,5,7],[5,7,8,10])}),
     freeze({key:'l',nameKo:'흡혈',scale:10,...band([10,12,16,22],[16,20,25,30],[10,12,16,22],[16,20,25,30])}),
     freeze({key:'m',nameKo:'마나 충전',scale:1,...band([20,25,35,45],[35,45,55,60],[20,25,35,45],[35,45,55,60])})])
 });
 export const KEYS = 'acdhlm';
+
+// ---- 0.1.18 first-wave active skills (mirrors Assets/Scripts/Goblin/GfSkills.cs and manifest.skills) -----------
+// Display only: the launcher never runs or saves skills. Unlocks are by character level; the class follows the
+// actually worn weapon. Cooldowns use the same rolled c (특수/스킬 쿨다운) reduction as the special.
+const skill=(id,nameKo,kind,slot,level,cooldown,duration,events,mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo)=>
+  freeze({id,nameKo,kind,slot,level,cooldown,duration,events:freeze(events),mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo});
+export const SKILLS = freeze([
+  skill('rift_cleave','균열참','greatsword',1,1,5,0.38,[0.21],1.5,3,0.95,2.6,0.08,0.2,0,0,'attack','','짧게 돌진하며 지나간 길의 적 최대 3명을 벤다'),
+  skill('star_fall','낙성격','greatsword',2,3,10,0.78,[0.52],2.2,6,1.9,4,0.18,0.52,0,0,'attack','','최대 4m 도약 후 착지 지점 반경 1.9m 적 최대 6명을 내려친다'),
+  skill('whirl_cut','회류참','greatsword',3,5,12,1.2,[0.25,0.6,0.95],0.8,4,0,0,0,0,0.65,0,'attack','','65% 속도로 움직이며 주변을 세 번 베어 매번 최대 4명을 타격'),
+  skill('break_shot','이탈사격','gun',1,1,8,0.48,[0.25,0.35],0.65,1,0,-2.2,0.05,0.22,0,30,'attack','gun_move','2.2m 뒤로 물러나며 탄 2발 (각 1명 명중)'),
+  skill('rapid_fire','속사','gun',2,3,6,0.65,[0.1,0.22,0.34,0.46],0.8,2,0,0,0,0,0,34,'attack','','빠르게 4발 연사 (각 2명 관통)'),
+  skill('pierce_shot','관통격','gun',3,5,9,0.58,[0.27],2.2,5,0,0,0,0,0,40,'attack','','조준 후 강한 탄 1발, 사거리 끝까지 5명 관통'),
+  skill('guard_stance','수호태세','greatsword',4,1,7,0.62,[],0,0,0,0,0,0,0,0,'guard','','0.62초 막기: 받는 피해 절반(최소 1) · 첫 0.18초에 정면 근접 공격 1회 무효 → 0.9초 안에 다시 눌러 반격'),
+  skill('emergency_roll','긴급 회피','gun',4,1,10,0.42,[],0,0,0,2.4,0.02,0.22,0,0,'dodge','gun_move','입력 방향(없으면 가까운 적 반대쪽)으로 2.4m 미끄러지기 · 공격·무적 없음 · 이탈사격과 이동 잠금 공유')]);
+/** Manual counter of a perfect 수호태세 (no own cooldown, one per perfect guard). Mirrors GfSkills.Riposte. */
+export const RIPOSTE = freeze({id:'guard_riposte',nameKo:'반격',mult:1.6,cap:3,radius:1.9,contact:0.15,window:0.9,perfect:0.18,guard:0.62,reduction:0.5});
+export const MOBILITY_LOCK = 1.5;
+export const SKILL_KEYS = freeze(['Q / 1','R / 2','F / 3','G / 4']);
+/** Same bounded band as the special: absent = 0, never above 35. */
+export const skillCdr = c => Math.max(0,Math.min(35,Number.isFinite(c)?c:0));
+export const skillCooldown = (seconds,c) => seconds*(100-skillCdr(c))/100;
+export const skillsFor = kind => SKILLS.filter(s=>s.kind===kind).sort((a,b)=>a.slot-b.slot);
 export const MAX_NUMBER = 1000000000;
 export const BAG_LIMIT = LOOT.bagLimit, STORAGE_LIMIT = LOOT.storageLimit;
 const bit = k => 1<<KEYS.indexOf(k);
@@ -356,6 +379,8 @@ export function resolveCatalog(data){
     // The manifest loot table must equal the rules compiled into this page (and into Unity).
     const {note,...rules}=data.loot;
     check(JSON.stringify(rules)===JSON.stringify(LOOT));
+    // 0.1.18: the published skill table must equal the one compiled into this page and into Unity.
+    check(Array.isArray(data.skills) && JSON.stringify(data.skills)===JSON.stringify(SKILLS));
     const stats={};
     const pick=src=>Object.fromEntries(STAT_KEYS.map(k=>{
       const v=src[k]===undefined?0:src[k];
@@ -372,7 +397,7 @@ export function resolveCatalog(data){
     check(Object.keys(stats).length===CATALOG_SIZE);
     const drops=data.drops.filter(d=>object(d) && baseIds.includes(d.gear) && items[d.gear].slot!=='weapon' && typeof d.chance==='number')
       .map(d=>({creature:String(d.creature),gear:d.gear,chance:d.chance}));
-    return {stats,drops,pity:Number.isInteger(data.dropRules.pityKills)?data.dropRules.pityKills:0};
+    return {stats,drops,pity:Number.isInteger(data.dropRules.pityKills)?data.dropRules.pityKills:0,skills:SKILLS};
   }catch{return null}
 }
 
@@ -393,9 +418,11 @@ export function statsOf(id,catalog){
 export function loadout(c,worn,catalog){
   const list=worn.map(id=>statsOf(id,catalog));
   if(list.some(s=>!s))return null;
+  const wid=worn.find(id=>slotOf(id)==='weapon');
   const w=list[worn.findIndex(id=>slotOf(id)==='weapon')]??{damage:0,cooldown:0,special:0,charge:0,leech:0,range:0,knock:0};
+  const cdr=skillCdr(parseToken(wid)?.values?.c??0);
   const sum=k=>list.reduce((n,s)=>n+s[k],0);
-  return {attack:w.damage+sum('atk'),interval:w.cooldown,rate:w.cooldown?1/w.cooldown:0,special:w.special,charge:w.charge,leech:Math.min(3,w.leech),
+  return {attack:w.damage+sum('atk'),interval:w.cooldown,rate:w.cooldown?1/w.cooldown:0,special:w.special,cdr,charge:w.charge,leech:Math.min(3,w.leech),
     hp:20+Math.min(50,c.level-1)+sum('hp'),def:sum('def'),speed:sum('speed'),range:w.range,knock:w.knock};
 }
 

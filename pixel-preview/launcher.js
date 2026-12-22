@@ -1,5 +1,5 @@
-import {connect} from './auth.js?v=027-goblin';
-import {transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE} from './forest.js?v=031-options';
+import {connect} from './auth.js?v=028-goblin';
+import {transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown} from './forest.js?v=032-skills';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -10,7 +10,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.17-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.18-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -35,7 +35,8 @@ const icon=id=>'<svg aria-hidden="true" viewBox="0 0 16 16">'+(Object.hasOwn(ico
 
 const num=v=>String(Number(Number(v).toFixed(3)));
 // Effective totals for the whole loadout: current gear against the same gear with the selected item worn.
-const effRows=[['attack','공격(피해+공격력)'],['rate','초당 기본 공격'],['interval','기본 공격 간격(초)',true],['special','특수 쿨다운(초)',true],['charge','충전/공격'],
+const effRows=[['attack','공격(피해+공격력)'],['rate','초당 기본 공격'],['interval','기본 공격 간격(초)',true],['special','특수 쿨다운(초)',true],
+  ['cdr','특수/스킬 쿨다운 감소%'],['charge','충전/공격'],
   ['leech','흡혈%'],['hp','최대 체력'],['def','방어'],['speed','이동 속도%'],['range','사거리'],['knock','넉백']];
 function compareRows(c,item){
   if(!catalog)return '';
@@ -154,6 +155,29 @@ function forestDrops(c){
     '<b>고정 옵션 방어구·장신구 · 같은 외형, 모든 몬스터 · 확률 낮음</b>'+variants;
 }
 
+// 0.1.18 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
+function forestSkills(c){
+  const weapon=c?.equipped?.find(id=>slotOf(id)==='weapon');
+  const kind=weapon?(baseOf(weapon)==='gun_basic'?'gun':'greatsword'):(c?.job==='gun'?'gun':'greatsword');
+  const cdr=(catalog&&c&&loadout(c,c.equipped,catalog)?.cdr)||0;
+  const level=c?.level??1;
+  const rows=skillsFor(kind).map(s=>{
+    const open=level>=s.level, cd=skillCooldown(s.cooldown,cdr);
+    const hits=s.role==='guard'?'막기 '+num(s.duration)+'초 · 받는 피해 절반(최소 1) · 첫 '+num(RIPOSTE.perfect)+'초 정면 근접 1회 무효 → '+
+        num(RIPOSTE.window)+'초 안에 다시 누르면 반격 '+num(RIPOSTE.mult)+'배 최대 '+RIPOSTE.cap+'명 (자동 반격·추가 무적 없음)':
+      s.role==='dodge'?num(s.move)+'m 회피 · 공격·무적 없음 · 이동 스킬 사용 후 '+num(MOBILITY_LOCK)+'초 이동 잠금 공유':
+      s.kind==='gun'?(s.events.length>1?s.events.length+'발 × ':'')+'피해 '+num(s.mult)+'배 · 탄마다 '+s.cap+'명':
+      (s.events.length>1?s.events.length+'회 × ':'')+'피해 '+num(s.mult)+'배 · 최대 '+s.cap+'명';
+    return '<p class="rarity"><b>['+SKILL_KEYS[s.slot-1]+'] '+esc(s.nameKo)+'</b> · Lv.'+s.level+' '+(open?'사용 가능':'잠김')+
+      ' · 쿨다운 '+num(cd)+'초'+(cdr?' (기본 '+num(s.cooldown)+'초, -'+cdr+'%)':'')+' · '+hits+'<br>'+esc(s.descKo)+'</p>';
+  }).join('');
+  return '<b>스킬 · '+(kind==='gun'?'총':'대검')+' (장착 무기 기준 · 레벨 '+level+')</b>'+
+    '<p class="rarity">공격 스킬은 레벨 1·3·5, 4번 칸 방어 스킬은 레벨 1에 자동 등록 · 휴대폰은 왼쪽 아래 큰 방어 버튼과 그 위·오른쪽 스킬 버튼, PC는 Q R F G 또는 1 2 3 4 · 스킬북은 아직 없음 · '+
+    '안전지대에서는 사용 불가 · 시전 중과 끝난 뒤 0.35초는 기본 공격과 다른 스킬이 멈춤</p>'+rows+
+    '<p class="rarity">피해 = (무기 피해 + 공격) × 배율 · 흡혈·처치 보상은 기본 공격과 같음 · 특수/스킬 쿨다운 옵션은 특수 공격과 스킬 모두에 같은 비율로 적용 · '+
+    '청록 막대(자동 특수 충전)는 기존 특수 공격 전용이며 스킬은 충전을 쓰지 않습니다 · 무기 종류를 바꾸면 그 무기의 스킬로 바뀌고 쿨다운은 이어집니다</p>';
+}
+
 function status(){
   const s=session;
   $('retry').hidden=!s?.error;
@@ -261,7 +285,7 @@ function render(next=page){
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
       html='<h2>고블린 숲</h2>'+button('start','사냥 시작',true)+
-        '<div class="forest-drops" role="region" aria-label="획득 장비" tabindex="0">'+forestDrops(c)+'</div>'+back;break;
+        '<div class="forest-drops" role="region" aria-label="획득 장비" tabindex="0">'+forestSkills(c)+forestDrops(c)+'</div>'+back;break;
   }
   const tab={lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
   document.querySelector('article').className=tab?'game':'';

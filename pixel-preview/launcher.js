@@ -1,5 +1,5 @@
-import {connect} from './auth.js?v=022-goblin';
-import {transfer,profile,decode,merge,gear,jobs,validName,nextXp} from './forest.js?v=022-goblin';
+import {connect} from './auth.js?v=023-goblin';
+import {transfer,profile,decode,merge,gear,jobs,validName,nextXp} from './forest.js?v=023-goblin';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -10,9 +10,9 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false;
-fetch('./unity-0.1.12-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.13-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   const entries=Object.fromEntries(data.gear.map(g=>[g.id,g]));
-  if(data.game.version==='0.1.12-goblin'&&Object.keys(gear).every(id=>entries[id]))catalog=entries;
+  if(data.game.version==='0.1.13-goblin'&&Object.keys(gear).every(id=>entries[id]))catalog=entries;
 }).catch(()=>{}).finally(()=>{if(page==='info')render()});
 
 const slots=[
@@ -76,16 +76,47 @@ function status(){
     !s.roster?'캐릭터 확인 중…':s.dirty?'저장 대기 중 · 창을 닫지 마세요':
     (s.uid?'Google 계정':'게스트 · 이 기기')+(s.saved?' · 저장 완료':''));
 }
+const campImage=new Image();
+campImage.onload=()=>document.querySelector('.scene').classList.add('camp-ready');
+campImage.src='art/rift-camp-023.webp';
+
+const clothing=[['pants_leather','pants'],['shoes_leather','shoes'],['torso_leather','armor']];
+const requests=new WeakMap();
+function portrait(host,worn,type){
+  const weapon=worn.includes('gun_basic')||(!worn.includes('gs_basic')&&type==='gun')?'gun':'gs';
+  const parts=clothing.filter(([id])=>worn.includes(id)).map(([,part])=>part);
+  const paths=['',...parts.map(part=>'-'+part)].map(part=>'art/hero-'+weapon+part+'-023.png');
+  const key=paths.join('|');
+  if(requests.get(host)?.key===key)return;
+  const request={key};
+  requests.set(host,request);
+  host.classList.remove('cutout');
+  host.replaceChildren();
+  let pending=paths.length;
+  const images=paths.map(()=>new Image());
+  const fail=()=>{
+    if(requests.get(host)!==request)return;
+    requests.delete(host);
+    const layers=['base',...parts];
+    if(worn.includes('gun_basic'))layers.push('gun');
+    else if(worn.includes('gs_basic'))layers.push('greatsword');
+    else if(page==='create'||page==='login')layers.push(type);
+    host.innerHTML=layers.map(layer=>`<img alt="" src="art/hero_${layer}_south_idle.png">`).join('');
+  };
+  images.forEach((image,i)=>{
+    image.alt='';
+    image.onload=()=>{
+      if(requests.get(host)!==request||--pending)return;
+      host.classList.add('cutout');
+      host.replaceChildren(...images);
+    };
+    image.onerror=fail;
+    image.src=paths[i];
+  });
+}
 function sprite(type){
   const worn=page==='create'?[]:selected(session)?.equipped||[];
-  const layers=['base'];
-  if(worn.includes('pants_leather'))layers.push('pants');
-  if(worn.includes('shoes_leather'))layers.push('shoes');
-  if(worn.includes('torso_leather'))layers.push('armor');
-  if(worn.includes('gun_basic'))layers.push('gun');
-  else if(worn.includes('gs_basic'))layers.push('greatsword');
-  else if(page==='create'||page==='login')layers.push(type);
-  $('hero').innerHTML=layers.map(layer=>`<img alt="" src="art/hero_${layer}_south_idle.png">`).join('');
+  portrait($('hero'),worn,type);
 }
 function render(next=page){
   if(next!==page && page==='lobby' && ['maps','select','info','social'].includes(next) && !history.state?.forestMenu)
@@ -137,6 +168,12 @@ function render(next=page){
       '<button id="'+(page==='lobby'&&['hunt','info'].includes(id)?'tab-'+id:id)+'" aria-pressed="'+(tab===id)+'">'+icon(img)+label+'</button>').join('')+'</nav>';
   }
   $('panel').innerHTML=html;
+  if(page==='select')list.forEach((p,i)=>{
+    const face=document.createElement('span');
+    face.className='portrait';
+    $('pick'+i).prepend(face);
+    portrait(face,p.equipped,p.job);
+  });
   if($('google')) $('google').disabled=!ready;
   status();
 }
@@ -211,7 +248,7 @@ async function flush(s){
   return ok;
 }
 
-const matchingFrame=(version,source)=>version==='022-goblin'&&frame?.isConnected&&source===frame.contentWindow;
+const matchingFrame=(version,source)=>version==='023-goblin'&&frame?.isConnected&&source===frame.contentWindow;
 window.RiftForestLoad=(version,source)=>active(session)&&matchingFrame(version,source)?JSON.stringify(selected(session)):'';
 window.RiftForestSave=(p,version,source)=>{
   const s=session;
@@ -235,7 +272,7 @@ function enter(){
   else history.pushState({hunt:true},'');
   frame=document.createElement('iframe');
   frame.title='고블린 숲';
-  frame.src='./hunt.html?v=022-goblin';
+  frame.src='./hunt.html?v=023-goblin';
   document.querySelector('main').hidden=true;
   $('back').hidden=false;
   document.body.classList.add('play');

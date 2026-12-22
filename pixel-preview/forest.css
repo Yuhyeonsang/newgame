@@ -152,3 +152,62 @@ nav svg{display:inline;margin-right:4px}
  .pack .values{min-height:35px}
  .rack{right:58%}
 }
+
+/* Lantern light, pine shadows and bronze inventory frames */
+body:not(.play){background:radial-gradient(ellipse at 50% 30%,#25464a,#101924 69%,#0a1017);justify-content:safe center}
+body:not(.play) main,body:not(.play) footer{flex:none}
+header,footer,header small{font-size:12px}
+header strong{color:#ffdb96;letter-spacing:.17em}
+article,article.game{border:2px solid #bc8954;border-radius:12px;background:#14252e;box-shadow:0 0 0 3px #0b151e,0 5px #503934,0 18px 42px #040a1280}
+.scene{container-type:size}
+.scene.camp-ready,.game .scene.camp-ready{background:linear-gradient(#0a18296b,transparent 32%),url(art/rift-camp-023.webp) center 64%/cover no-repeat;image-rendering:pixelated}
+.scene.camp-ready:before,.scene.camp-ready:after,.game #hero:after{content:none}
+h1,.game h1{position:relative;z-index:1;color:#ffedba;font-family:system-ui,sans-serif;font-weight:950;text-shadow:0 2px #482d29,0 4px #101923,0 0 9px #141521;margin:8px auto;pointer-events:none}
+h1{font-size:clamp(23px,10cqh,34px)}
+#hero.cutout,.game #hero.cutout{--size:min(82cqw,84cqh);width:var(--size);height:var(--size);bottom:6%;scale:1;pointer-events:none}
+#hero.cutout img{inset:0;height:100%;object-fit:contain;animation:none}
+#hero.cutout:before,.game #hero.cutout:before{left:26%;width:48%;height:7%;bottom:15%;background:#10142391;box-shadow:none;border-radius:50%}
+.game #hero.cutout{--size:min(74cqw,79cqh);bottom:9%}
+[data-page=info] .game #hero.cutout{--size:min(60cqw,79cqh)}
+[data-page=lobby] #hero.cutout{--size:min(69cqw,calc(92cqh - 115px));bottom:109px}
+section,.profile,nav,.game .content:not(:is([data-page=lobby] *)){background:linear-gradient(#213c42,#152630)}
+.profile,nav{border-color:#90684b}
+.profile>b,.stats,.pack .detail,.drop,.badges>span{background:#101f2a;border:1px solid #486065;border-radius:6px}
+h2,.detail strong{color:#ffe3a4}
+p,small,footer{color:#c0d9d6}
+button,input,aside button,.slot,.pack .grid button{border-radius:6px;border-color:#587478;background:#243e47;box-shadow:inset 0 2px #ffffff0e,0 2px #0b1721}
+input{background:#11232c}
+button{touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #fff2aa;outline-offset:1px}
+button:enabled:hover,button[aria-pressed=true],nav button[aria-pressed=true],.pack .row [aria-pressed=true]{background:#4c4035;border-color:#ffce76;color:#ffe3a3}
+button.primary,button.primary:enabled:hover{background:linear-gradient(#ffdd87 0 9%,#f9be60 9% 81%,#e89949 81%);color:#35241d;border-color:#ffdf90;box-shadow:0 3px #955134,0 5px #111a23;font-weight:850}
+button:disabled{opacity:1;color:#abc0c2;background:#1a2b33}
+nav button{box-shadow:none;color:#d4e7df;min-height:44px}
+nav button[aria-pressed=true]{box-shadow:inset 0 -3px #ffc771}
+.worn,.pack .grid .worn{border-color:#58cfaf;background:#184843}
+.empty{border-style:dashed;color:#c6d7d9}
+.drop{padding:4px 7px}
+.drop img{height:48px;object-fit:contain}
+[data-page=select] [id^=pick]{text-align:left;padding:7px 10px;min-height:66px;overflow-wrap:anywhere}
+[id^=pick] .portrait{position:relative;float:left;width:50px;height:50px;margin-right:9px;pointer-events:none}
+.portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+[data-page=select] button small{color:#c6dddd}
+@media(min-width:760px),(orientation:landscape) and (min-width:600px){
+ main,footer{width:min(100%,946px)}
+ [data-page=lobby] .content{background:linear-gradient(#253f43,#152630);gap:18px}
+ [data-page=lobby] #hero.cutout{--size:min(78cqw,80cqh);bottom:9%}
+ [data-page=lobby] aside button{min-height:66px}
+}
+@media(orientation:landscape) and (max-height:510px){
+ .game{min-height:332px}
+ [data-page=forest] .game{min-height:392px}
+ .drop{padding:2px}
+ .drop img{height:32px}
+ [data-page=lobby] .content{gap:7px}
+}
+@media(max-width:370px){
+ .pack .row button{font-size:13px}
+ .pack .grid span,nav button{font-size:11px}
+ .profile{gap:4px;padding:6px}
+ [data-page=info] .game{min-height:735px}
+}

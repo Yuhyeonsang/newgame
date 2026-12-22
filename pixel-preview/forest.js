@@ -172,15 +172,37 @@ export const baseOf = id => info(id)?.base;
 export const nameOf = id => info(id)?.name ?? '';
 export const gradeName = id => RARITY[info(id)?.rarity] ?? '';
 export const saleValue = id => { const t=parseToken(id); return t?LOOT.grades[t.grade-1].sale:0; };
-/** Readable rolled values, e.g. 공격력 +0.42 · 공격 속도 +12%. */
-export function optionText(id){
+function displayValue(key,raw,delta=false){
+  const v=key==='a'||key==='c'?-raw:raw;
+  const n=Math.abs(v);
+  const sign=v<0?'-':v>0&&(delta||key!=='l')?'+':'';
+  return sign+(key==='d'?(n/100).toFixed(2):key==='h'?String(n):key==='l'?(n/10).toFixed(1)+'%':n+'%');
+}
+
+export function rolledOptions(id,equipped){
   const t=parseToken(id);
-  if(!t) return '';
-  return [...KEYS].filter(k=>t.mask&bit(k)).map(k=>{
-    const v=t.values[k], name=LOOT.affixes[KEYS.indexOf(k)].nameKo;
-    return k==='m'?name+' +'+v+'%':k==='a'||k==='c'?name+' -'+v+'%':k==='d'?name+' +'+(v/100).toFixed(2):
-      k==='h'?name+' +'+v:name+' '+(v/10).toFixed(1)+'%';
-  }).join(' · ');
+  if(!t) return [];
+  const prev=id===equipped?null:parseToken(equipped);
+  const rows=[];
+  for(const {key,nameKo:label} of LOOT.affixes){
+    const raw=t.values[key], old=prev?.values[key];
+    if(raw===undefined && old===undefined) continue;
+    const change=(raw??0)-(old??0);
+    const delta=prev?displayValue(key,change,true):null;
+    if(raw===undefined){
+      rows.push({key,label,raw:null,value:'없음',rank:null,delta,lost:true});
+      continue;
+    }
+    let [min,max]=bounds(key,t.kind,t.grade);
+    if(key==='c') min=Math.max(min,t.values.a);
+    const span=max-min, score=3*(raw-min);
+    const rank=!span?'neutral':score<span?'low':score<2*span?'mid':'high';
+    rows.push({key,label,raw,value:displayValue(key,raw),min,max,rank,delta});
+  }
+  return rows;
+}
+export function optionText(id){
+  return rolledOptions(id).map(row=>row.label+' '+row.value).join(' · ');
 }
 
 // ---- Profiles ----------------------------------------------------------------------------------

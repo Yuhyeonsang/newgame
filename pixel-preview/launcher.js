@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=027-goblin';
-import {transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,optionText,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE} from './forest.js?v=027-goblin';
+import {transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE} from './forest.js?v=031-options';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -61,6 +61,20 @@ function baseLine(item){
     '공격 '+s.atk+' · 방어 '+s.def+' · 체력 '+s.hp+' · 이속 '+s.speed+'%')+'</p>';
 }
 const rarityClass=id=>'r-'+(info(id)?.rarity??'common');
+const displayName=id=>isInstance(id)?nameOf(id).replace(/ #[0-9a-z]+$/i,''):nameOf(id);
+const nameSpan=id=>'<span class="name-'+rarityClass(id)+'">'+esc(displayName(id))+'</span>';
+const tierText={low:'하',mid:'중',high:'상',neutral:'동일'};
+function optionSummary(item,current){
+  const rows=rolledOptions(item,current);
+  const comparison=rows[0].delta!==null;
+  return `<section class="rolls" aria-label="선택 무기 옵션" aria-live="polite">
+    <div>같은 등급 내 수치 평가${comparison?'<span>장착 대비</span>':''}</div>
+    ${rows.map(r=>`<div class="roll" data-key="${r.key}" data-rank="${r.rank??'lost'}">
+      <span>${r.key==='a'?'공격 간격':r.label}</span><b>${r.value}</b>
+      <span class="tier">${r.lost?'제외':tierText[r.rank]}</span>
+      ${comparison?`<span class="roll-delta">${r.delta}</span>`:''}</div>`).join('')}
+  </section>`;
+}
 function inventory(c){
   const list=inStorage?c.storage:c.bag;
   if(!list.includes(focusItem))focusItem=list[0];
@@ -72,13 +86,13 @@ function inventory(c){
     if(!id)return '<button disabled class="slot empty" aria-label="'+label+' 비어 있음">'+icon(slotIcon[key])+
       '<span>'+label+'</span><small>빈칸</small></button>';
     return '<button data-item="'+esc(id)+'" class="slot worn '+rarityClass(id)+'" aria-pressed="'+(slot===key)+'" aria-label="'+
-      esc(label+' 장착: '+nameOf(id))+'">'+icon(id)+'<span>'+esc(nameOf(id))+'</span><small class="badge">장착</small></button>';
+      esc(label+' 장착: '+displayName(id))+'">'+icon(id)+nameSpan(id)+'<small class="badge">장착</small></button>';
   });
   const tiles=list.map(id=>{
     const on=c.equipped.includes(id);
     const state=on?'장착 중':inStorage?'창고 보관':'가방';
-    return '<button data-item="'+esc(id)+'" aria-label="'+esc(nameOf(id)+' · '+gradeName(id)+' · '+state)+'" aria-pressed="'+(id===item)+
-      '" class="tile '+rarityClass(id)+(on?' worn':'')+'">'+icon(id)+'<span>'+esc(nameOf(id))+'</span>'+
+    return '<button data-item="'+esc(id)+'" aria-label="'+esc(displayName(id)+' · '+gradeName(id)+' · '+state)+'" aria-pressed="'+(id===item)+
+      '" class="tile '+rarityClass(id)+(on?' worn':'')+'">'+icon(id)+nameSpan(id)+
       (on?'<small class="badge">장착</small>':inStorage?'<small class="badge store">보관</small>':'')+'</button>';
   });
   const price=owned?saleValue(item):0, confirm=selling===item;
@@ -93,12 +107,12 @@ function inventory(c){
     const rows=compareRows(c,item);
     const where=worn?'장착 중':inStorage?'창고 보관 중 · 가방으로 찾은 뒤 장착할 수 있습니다':'가방 · 미장착';
     const info2=catalog?.stats[baseOf(item)]?.description;
-    const options=isInstance(item)?'<p class="opts '+rarityClass(item)+'">옵션 · '+esc(optionText(item))+'</p>':
+    const options=isInstance(item)?optionSummary(item,current):
       items[item].rarity!=='common'?'<p class="opts">고정 옵션 장비'+(items[item].slot==='weapon'?' · 더 이상 나오지 않지만 보유분은 그대로':'')+'</p>':'';
-    detail='<div class="detail"><strong>'+esc(slotLabel[slot])+' · '+esc(nameOf(item))+
+    detail='<div class="detail"><strong>'+esc(slotLabel[slot])+' · '+nameSpan(item)+
       ' <small class="rar '+rarityClass(item)+'">'+esc(gradeName(item))+'</small></strong>'+
-      '<p class="state">'+where+'</p>'+(info2?'<p class="desc">'+esc(info2)+'</p>':'')+baseLine(item)+options+
-      '<p class="vs">현재 <b>'+esc(current?nameOf(current):'빈칸')+'</b> → 선택 <b>'+esc(nameOf(item))+'</b> · 전체 능력치 비교</p>'+
+      options+'<p class="state">'+where+'</p>'+(info2?'<p class="desc">'+esc(info2)+'</p>':'')+baseLine(item)+
+      '<p class="vs">현재 <b>'+(current?nameSpan(current):'빈칸')+'</b> → 선택 <b>'+nameSpan(item)+'</b> · 전체 능력치 비교</p>'+
       (rows?'<table class="cmp"><thead><tr><th scope="col">능력치</th><th scope="col">현재</th><th scope="col">선택 시</th><th scope="col">차이</th></tr></thead><tbody>'+
         rows+'</tbody></table>':'<p class="values">능력치 정보를 불러올 수 없습니다.</p>')+
       '<div class="row">'+actions+'</div></div>';
@@ -233,7 +247,7 @@ function render(next=page){
       ${button('create','생성하고 입장',true)}</form>`+(c?button('switch','목록으로'):leave);break;
     case 'lobby':
       html='<aside>'+button('switch',icon('people')+'캐릭터')+button('info',icon('torso_leather')+'장비')+'</aside>'+
-        '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span class="'+rarityClass(id)+'" title="'+esc(nameOf(id))+'">'+icon(id)+'<span class="sr">'+esc(nameOf(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
+        '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span class="'+rarityClass(id)+'" title="'+esc(displayName(id))+'">'+icon(id)+'<span class="sr">'+esc(displayName(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
         button('hunt',icon('gs_basic')+'사냥터 선택  ›',true)+'</div>';break;
     case 'info':html=inventory(c);break;
     case 'social':
@@ -512,8 +526,13 @@ $('panel').onclick=async e=>{
     if(target.dataset?.item){
       if(focusItem!==target.dataset.item)selling=null;
       focusItem=target.dataset.item;
+      const gridTop=target.closest('.grid')?.scrollTop;
       inStorage=c.storage.includes(focusItem);
-      return render();
+      render();
+      const grid=document.querySelector('.pack .grid');
+      if(grid && gridTop!=null) grid.scrollTop=gridTop;
+      document.querySelector('.pack .rolls')?.scrollIntoView({block:'nearest',behavior:'instant'});
+      return;
     }
     if(id==='sell'){
       // Explicit two-step sale of an unequipped rolled weapon. Static items have no sale button.

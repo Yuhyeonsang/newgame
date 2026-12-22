@@ -246,7 +246,8 @@ function render(next=page){
         <div class="row"><button disabled>친구 · 준비 중</button><button disabled>파티 · 준비 중</button></div>`;break;
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
-      html='<h2>고블린 숲</h2>'+forestDrops(c)+button('start','사냥 시작',true)+back;break;
+      html='<h2>고블린 숲</h2>'+button('start','사냥 시작',true)+
+        '<div class="forest-drops" role="region" aria-label="획득 장비" tabindex="0">'+forestDrops(c)+'</div>'+back;break;
   }
   const tab={lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
   document.querySelector('article').className=tab?'game':'';

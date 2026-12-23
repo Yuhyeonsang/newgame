@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon} from './forest.js?v=cache045-gearreaders029';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon} from './forest.js?v=cache046-gearissue030';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -12,7 +12,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.29-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.30-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -142,7 +142,7 @@ function inventory(c){
       const info2=catalog?.stats[baseOf(item)]?.description;
       // Own option values are already in the list row; the detail adds only the equipped comparison.
       const options=isInstance(item)?(current&&current!==item?optionSummary(item,current):''):
-        items[item].rarity!=='common'?'<p class="opts">고정 옵션 장비'+(items[item].slot==='weapon'?' · 더 이상 나오지 않지만 보유분은 그대로':'')+'</p>':'';
+        items[item].rarity!=='common'?'<p class="opts">고정 옵션 장비 · 더 이상 나오지 않지만 보유분은 그대로</p>':'';
       more='<p class="state">'+where+'</p>'+options+(info2?'<p class="desc">'+esc(info2)+'</p>':'')+baseLine(item)+
         '<p class="vs">현재 <b>'+(current?nameSpan(current):'빈칸')+'</b> → 선택 <b>'+nameSpan(item)+'</b> · 전체 능력치 비교</p>'+
         (rows?'<table class="cmp"><thead><tr><th scope="col">능력치</th><th scope="col">현재</th><th scope="col">선택 시</th><th scope="col">차이</th></tr></thead><tbody>'+
@@ -182,22 +182,20 @@ function forestDrops(c){
   const grades=LOOT.grades.map(g=>'<span class="rar r-g'+g.grade+'">'+g.nameKo+'</span> '+pct(g.weight/10000)+' · 옵션 '+(LOOT_V2.issue?g.grade:g.affixes)+'개').join(' / ')+
     (LOOT_V2.issue?'<br>이전에 얻은 무기는 옵션 '+LOOT.grades.map(g=>g.affixes).join('/')+'개 그대로 유지':'');
   const kind=c?.job==='gun'?'총':'대검';
-  const variants=['uncommon','rare'].map(r=>{
-    const ids=Object.keys(items).filter(id=>items[id].rarity===r&&items[id].slot!=='weapon');
-    const list=ids.map(id=>{
-      const s=catalog?.stats[id];
-      return esc(nameOf(id))+(s?' (Lv.'+s.minLevel+'+ '+pct(s.chance)+')':'');
-    });
-    return '<p class="rarity"><span class="rar r-'+r+'">'+RARITY[r]+'</span> '+list.join(' · ')+'</p>';
-  }).join('');
+  // 0.1.30: armor/accessories are randomized v3 (no fixed drops, no fixed-option variants). Numbers from V3_DROP.
+  const v3=V3_DROP, w=v3.repeatWeights.reduce((n,x)=>n+x,0);
+  const v3grades=LOOT.grades.map((g,i)=>'<span class="rar r-g'+g.grade+'">'+g.nameKo+'</span> '+pct(v3.repeatWeights[i]/w)+' · 옵션 '+g.grade+'개').join(' / ');
+  const v3opts=Object.values(V3_LABELS).join('·');
   return '<b>무기 · '+esc(kind)+' 전용 무작위 장비</b>'+
     '<p class="rarity">전투 10초 이후 처치마다 '+pct(LOOT.dropPpm/1e6)+' · 획득하면 다시 10초 · 실패해도 대기 없음 · 직업 무기만</p>'+
     '<p class="rarity">'+grades+'</p>'+
-    '<p class="rarity">가방 '+BAG_LIMIT+' · 창고 '+STORAGE_LIMIT+' · 가방이 차면 창고로, 둘 다 차면 무기 획득이 멈춥니다(버리지 않음). 기본 무기·고정 옵션 무기는 더 이상 나오지 않고 보유분은 그대로입니다.</p>'+
-    '<b>몬스터별 방어구·장신구 <span class="rar r-common">'+RARITY.common+'</span></b>'+rows+
-    '<p class="rarity">'+(catalog?.pity?catalog.pity+'번 연속 실패하면 아직 없는 기본 방어구·장신구 1개 보장 · ':'')+
-    '모두 모은 뒤 중복은 소량 금화로 바뀌고 기존 장비는 그대로입니다.</p>'+
-    '<b>고정 옵션 방어구·장신구 · 같은 외형, 모든 몬스터 · 확률 낮음</b>'+variants;
+    '<p class="rarity">가방 '+BAG_LIMIT+' · 창고 '+STORAGE_LIMIT+' · 가방이 차면 창고로, 둘 다 차면 장비 획득이 멈춥니다(버리지 않음). 기본 무기·고정 옵션 장비는 더 이상 나오지 않고 보유분은 그대로입니다.</p>'+
+    '<b>방어구·장신구 · 모든 직업 공용 무작위 장비</b>'+
+    '<p class="rarity">아직 없는 부위의 첫 장비: 몬스터별 확률로 <span class="rar r-g1">'+LOOT.grades[v3.firstGrade-1].nameKo+'</span> 무작위 장비 (옵션 '+v3.firstGrade+'개)</p>'+rows+
+    '<p class="rarity">'+(catalog?.pity?catalog.pity+'번 연속 실패하면 아직 없는 부위 1개 보장 · ':'')+
+    '같은 부위의 기본·고정 옵션·무작위 장비 중 하나라도 있으면 첫 장비는 다시 나오지 않습니다 · 해당 몬스터 부위를 모두 모은 뒤에는 보장 대신 소량 금화</p>'+
+    '<p class="rarity">추가 무작위 장비: 처치마다 '+pct(v3.repeatPpm/1e6)+' · 6개 부위 중 무작위 · 옵션('+esc(v3opts)+') 개수 = 등급</p>'+
+    '<p class="rarity">'+v3grades+'</p>';
 }
 
 // 0.1.20 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
@@ -750,7 +748,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache045-gearreaders029';
+const BUILD_KEY='cache046-gearissue030';
 function enter(){
   frozen=snapshot(session.base,selected(session).characterId);
   const c=selected(session.base);

@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.29-goblin';
+export const VERSION = '0.1.30-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -263,14 +263,14 @@ export const newerToken = id => typeof id==='string' && id.length<=40 &&
 // ---- 0.1.29 loot v3 reader: randomized NONWEAPON gear (mirrors Assets/Scripts/Goblin/GfLootV3.cs) ----------------
 // `@3.<base36 number>.<slot code><grade>.<lines>`, grade = line count, lines sorted by key (f,h,s) then raw, at most two
 // per key, keys only from the slot pool, every line inside its band, exact reformat, <= 40 chars. Same number space and
-// seq as v1/v2. issue:false: read/equip/store/sell only; nothing here or in the bridge may add a v3 instance.
+// seq as v1/v2. 0.1.29: issue:false (reader only). 0.1.30: issue:true, new armor/accessories are v3 only (V3_DROP below).
 const V3_EDGES = freeze({f:freeze([1,2,3,4,5]),hStrong:freeze([2,4,6,8,10]),hModest:freeze([1,3,5,7,9]),
   sStrong:freeze([1,3,5,7,9]),sModest:freeze([1,2,3,4,5])});
 const V3_SLOTS = freeze({t:freeze({base:'torso_leather',pool:'fh'}),p:freeze({base:'pants_leather',pool:'fhs'}),
   b:freeze({base:'shoes_leather',pool:'hs'}),n:freeze({base:'necklace_fang',pool:'fh'}),
   e:freeze({base:'earring_green',pool:'fs'}),r:freeze({base:'ring_copper',pool:'hs'})});
 export const KEYS_V3 = 'fhs';
-export const LOOT_V3 = freeze({version:3, issue:false, maxLength:40, maxPerKey:2, keys:KEYS_V3, slots:V3_SLOTS, edges:V3_EDGES});
+export const LOOT_V3 = freeze({version:3, issue:true, maxLength:40, maxPerKey:2, keys:KEYS_V3, slots:V3_SLOTS, edges:V3_EDGES});
 /** v3 option names (same as GfLootV3.Label). f flat defense, h max HP, s move speed %. */
 export const V3_LABELS = freeze({f:'방어',h:'체력',s:'이동 속도'});
 const v3Edges=(code,key)=>{
@@ -312,7 +312,7 @@ export function parseV3(text){
   const base=V3_SLOTS[t.code].base;
   return freeze({...t,base,slot:slotOfBase[base],sums:sumsV3(lines)});
 }
-/** v3 lines from a uint stream (shared mulberry). Parity/tests only: never issued while LOOT_V3.issue is false. */
+/** v3 lines from a uint stream (shared mulberry). Used by commonV3/repeatV3 (0.1.30) and parity tests. */
 export function generateV3(next,code,grade,number){
   if(typeof next!=='function' || !validV3(number,code,grade)) return null;
   let pool=V3_SLOTS[code].pool;
@@ -325,6 +325,35 @@ export function generateV3(next,code,grade,number){
     lines.push({key,raw:lo+pickV2(next,hi-lo+1)});
   }
   return {version:3,number,code,grade,lines:lines.sort(orderV3)};
+}
+// ---- 0.1.30 v3 writer (mirrors GfLootV3.Common/Repeat and manifest "lootV3") ------------------------------------------
+// First copy of a missing base: the manifest creature drop chances + pity pick the base (Unity session RNG, unchanged);
+// the grant is a FIRST_GRADE v3 of that base from the common domain keyed by (characterId, kill, base).
+// Repeat: each actual kill (persisted kill counter) independently rolls repeatPpm/1e6, grade by weights/10000, slot
+// uniform over all six codes. FNV-1a of 'domain|characterId|kill[|base]' + mulberry32: never the weapon stream().
+export const V3_DROP = freeze({version:3, issue:true, repeatPpm:1200, repeatWeights:freeze([8000,1600,360,40]), firstGrade:1,
+  codes:'tpbner', bases:freeze(['torso_leather','pants_leather','shoes_leather','necklace_fang','earring_green','ring_copper']),
+  pools:freeze(['fh','fhs','hs','fh','fs','hs']), repeatDomain:'nightrift.loot.v3.repeat', commonDomain:'nightrift.loot.v3.common'});
+const killOk=k=>Number.isSafeInteger(k)&&k>=1;
+export const repeatSeedV3=(characterId,kill)=>fnv(V3_DROP.repeatDomain+'|'+characterId+'|'+kill);
+export const commonSeedV3=(characterId,kill,base)=>fnv(V3_DROP.commonDomain+'|'+characterId+'|'+kill+'|'+base);
+/** Grade-1 v3 token of `base` for the first copy of a missing base, or null. Mirrors GfLootV3.Common. */
+export function commonV3(characterId,kill,base,number){
+  const code=codeOfBase(base);
+  if(typeof characterId!=='string'||!killOk(kill)||!code) return null;
+  const t=generateV3(mulberry(commonSeedV3(characterId,kill,base)),code,V3_DROP.firstGrade,number);
+  return t&&formatV3(t);
+}
+/** Independent repeat roll for persisted kill `kill`, or null on a miss. Mirrors GfLootV3.Repeat. */
+export function repeatV3(characterId,kill,number){
+  if(typeof characterId!=='string'||!killOk(kill)) return null;
+  const next=mulberry(repeatSeedV3(characterId,kill));
+  if(pickV2(next,1000000)>=V3_DROP.repeatPpm) return null;
+  let g=pickV2(next,10000), grade=1;
+  for(const w of V3_DROP.repeatWeights){ if((g-=w)<0) break; grade++; }
+  const code=V3_DROP.codes[pickV2(next,V3_DROP.codes.length)];
+  const t=generateV3(next,code,grade,number);
+  return t&&formatV3(t);
 }
 // Unbiased uniform pick: drop the incomplete top uint bucket.
 function pickV2(next,n){
@@ -587,10 +616,14 @@ export function bridgeAccepts(current,next){
   if(next.seq<current.seq||next.rolls<current.rolls||next.gold<current.gold)return false;
   if(next.gold-current.gold<owed)return false;
   const added=[...after].filter(id=>!before.has(id)&&isInstance(id));
-  // 0.1.29: no v3 issuance yet. A new v3 instance is never accepted; already owned v3 may be equipped/stored/sold.
-  if(!LOOT_V3.issue && added.some(id=>parseLoot(id).version===3))return false;
+  const addedV3=added.filter(id=>parseLoot(id).version===3);
+  // 0.1.29: no v3 issuance (reader only). 0.1.30 (issue): new armor/accessories arrive only as v3, at most two per
+  // actual kill (first copy + repeat); a static catalog item can no longer appear; weapons still need their own rolls.
+  if(!LOOT_V3.issue && addedV3.length)return false;
+  if(LOOT_V3.issue && [...after].some(id=>!before.has(id)&&!isInstance(id)))return false;
   for(const id of added){ const t=parseLoot(id); if(t.number<=current.seq||t.number>next.seq)return false; }
-  return added.length<=next.rolls-current.rolls && added.length<=next.seq-current.seq;
+  if(addedV3.length>2*(next.kills-current.kills))return false;
+  return added.length-addedV3.length<=next.rolls-current.rolls && added.length<=next.seq-current.seq;
 }
 
 // ---- Stats for display -------------------------------------------------------------------------
@@ -607,6 +640,10 @@ export function resolveCatalog(data){
     check(JSON.stringify(rules)===JSON.stringify(LOOT));
     // 0.1.19: the published skill table must equal the one compiled into this page and into Unity.
     check(Array.isArray(data.skills) && JSON.stringify(data.skills)===JSON.stringify(SKILLS));
+    // 0.1.30: the published v3 drop table must equal V3_DROP (and GfLootV3).
+    check(object(data.lootV3));
+    const {note:v3note,...v3}=data.lootV3;
+    check(JSON.stringify(v3)===JSON.stringify(V3_DROP));
     const stats={};
     const pick=src=>Object.fromEntries(STAT_KEYS.map(k=>{
       const v=src[k]===undefined?0:src[k];
@@ -623,7 +660,7 @@ export function resolveCatalog(data){
     check(Object.keys(stats).length===CATALOG_SIZE);
     const drops=data.drops.filter(d=>object(d) && baseIds.includes(d.gear) && items[d.gear].slot!=='weapon' && typeof d.chance==='number')
       .map(d=>({creature:String(d.creature),gear:d.gear,chance:d.chance}));
-    return {stats,drops,pity:Number.isInteger(data.dropRules.pityKills)?data.dropRules.pityKills:0,skills:SKILLS};
+    return {stats,drops,pity:Number.isInteger(data.dropRules.pityKills)?data.dropRules.pityKills:0,skills:SKILLS,lootV3:V3_DROP};
   }catch{return null}
 }
 

@@ -1,4 +1,4 @@
-export const VERSION = '0.1.23-goblin';
+export const VERSION = '0.1.24-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -179,11 +179,11 @@ export function parseToken(text){
 // ---- Loot v2 reader (mirrors Assets/Scripts/Goblin/GfLootV2.cs; pure-reference/loot-v2.mjs) -------------
 // Separate metadata: the v1 LOOT table above, parseToken and validMask stay exactly as published.
 // `@2.<base36 number>.<s|g><grade>.<lines>`: grade = line count, lines sorted by key then value, at most two
-// lines per key, every line inside its grade band, exact reformat, <= 40 chars. Issuance stays v1 (issue:false).
+// lines per key, every line inside its grade band, exact reformat, <= 40 chars. 0.1.24: new drops are v2 (issue:true).
 // Instance numbers are one space (1..MAX_NUMBER) across both versions.
 const V2_EDGES = freeze({a:freeze([3,6,9,12,15]),c:freeze([3,6,10,14,18]),d:freeze([30,46,61,81,101]),
   gun:freeze([20,30,40,50,61]),h:freeze([1,4,7,10,13]),l:freeze([4,7,10,13,16]),m:freeze([4,8,13,19,26])});
-export const LOOT_V2 = freeze({version:2, issue:false, maxLength:40, maxPerKey:2, edges:V2_EDGES});
+export const LOOT_V2 = freeze({version:2, issue:true, maxLength:40, maxPerKey:2, edges:V2_EDGES});
 /** v2 option names (same meaning as the Unity HUD). v1 keeps LOOT.affixes nameKo exactly as published.
  * a: basic attack interval (-%); c: manual skill cooldown only (v2 auto special ignores c); m: auto special charge per hit. */
 export const V2_LABELS = freeze({a:'기본 공격 간격',c:'스킬 쿨타임',m:'자동 특수 충전'});
@@ -272,7 +272,7 @@ export function generateV2(next,kind,grade,number){
   }
   return {version:2,number,kind,grade,lines:lines.sort(orderV2)};
 }
-/** v2 roll on the original stream (same drop and grade draws as roll()). Not called by the game while issue is false. */
+/** v2 roll on the original stream (same drop and grade draws as roll()). Mirrors GfLootV2.Roll, which issues while issue is true. */
 export function rollV2(characterId,n,kind,number){
   const next=stream(characterId,n);
   if(next()%1000000>=LOOT.dropPpm) return null;

@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig} from './forest.js?v=cache038-lootreaders023';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig} from './forest.js?v=cache039-lootissue024';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -11,7 +11,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.23-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.24-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -167,7 +167,9 @@ function forestDrops(c){
       dropFallback[cid].map(id=>esc(nameOf(id)));
     return `<div class="drop"><img alt="" src="art/goblin_${art}_south_idle.png"><div>고블린 ${title}<p>${list.join(' · ')}</p></div></div>`;
   }).join('');
-  const grades=LOOT.grades.map(g=>'<span class="rar r-g'+g.grade+'">'+g.nameKo+'</span> '+pct(g.weight/10000)+' · 옵션 '+g.affixes+'개').join(' / ');
+  // 0.1.24: new drops are v2 (option lines = grade, 1/2/3/4). Already acquired v1 weapons keep 2/3/4/5.
+  const grades=LOOT.grades.map(g=>'<span class="rar r-g'+g.grade+'">'+g.nameKo+'</span> '+pct(g.weight/10000)+' · 옵션 '+(LOOT_V2.issue?g.grade:g.affixes)+'개').join(' / ')+
+    (LOOT_V2.issue?'<br>이전에 얻은 무기는 옵션 '+LOOT.grades.map(g=>g.affixes).join('/')+'개 그대로 유지':'');
   const kind=c?.job==='gun'?'총':'대검';
   const variants=['uncommon','rare'].map(r=>{
     const ids=Object.keys(items).filter(id=>items[id].rarity===r&&items[id].slot!=='weapon');
@@ -544,7 +546,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache038-lootreaders023';
+const BUILD_KEY='cache039-lootissue024';
 function enter(){
   frozen=snapshot(session.base,selected(session).characterId);
   attach('pve','고블린 숲','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY);

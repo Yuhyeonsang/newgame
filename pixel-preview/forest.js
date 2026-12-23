@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.33-goblin';
+export const VERSION = '0.1.34-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -855,8 +855,8 @@ export function nodesLaunch(state,c){
 // ---- 0.1.31 enhancement READER (writer is 0.1.32) ----------------------------------------------------------------
 // Optional hero sibling forestEnhance031 = {version:1,characters:{[characterId]:{rev,stones,ranks:{[itemId]:1..3},locks:[itemId]}}}.
 // 0.1.31 never creates a rank, lock or stone and never spends gold/stones (write:false); it only reads existing,
-// validated records. Absent subtree or entry = exact +0 baseline. Ranks: weapon +2% of the catalog BASE weapon damage
-// per rank (never rolled d, attack power or another stat); torso/legs/feet +1 max HP per rank, total capped at 6;
+// validated records. Absent subtree or entry = exact +0 baseline. Ranks: weapon = catalog BASE weapon damage x the rank's
+// cumulative percent (0.1.34 ENHANCE.weaponPct; 0.1.31-0.1.33 were +2% per rank; never rolled d, attack power or another stat); torso/legs/feet +1 max HP per rank, total capped at 6;
 // jewelry never. PvE only (PvP is normalized and never receives it). Older 0.1.30 clients ignore the sibling, round-trip
 // it untouched and do not honor locks; entries of items they sold or characters they deleted become stale/orphan:
 // ignored by stats, pruned only on an explicit 0.1.31 roster write, and an orphan id is never inherited (enhance-orphan).
@@ -872,10 +872,11 @@ export function nodesLaunch(state,c){
 // (absent / v1 stay absent / v1); only a future 0.1.34 risky writer may, atomically, before its first destructive attempt,
 // with exact revision CAS and never-reused seq numbers, and never for legacy fixed / starter gear. This is NOT server
 // enforcement: an old client that is not reloaded can still hold a v1 snapshot; only its next decode is fenced.
-// Minimum rollback target for any v2 record: 0.1.33. Effects: weapon +2% of the catalog BASE damage per rank (max +20%),
+// Minimum rollback target for any v2 record: 0.1.33. Effects: weapon = catalog BASE damage x cumulative ENHANCE.weaponPct[rank]
+// (0.1.34: +10/20/30/40/52/64/77/92/108/126% for ranks 1..10; 0.1.31-0.1.33 were linear +2% per rank, max +20%),
 // armor +1 max HP per rank (total cap 6), jewelry +1 max HP per rank (separate total cap 10); PvE only.
 const ENH_ARMOR=freeze(['torso','legs','feet']), ENH_JEWEL=freeze(['neck','ears','ring']);
-export const ENHANCE = freeze({version:1, key:'forestEnhance031', write:false, maxRank:3, weaponPct:2, armorHp:1, armorCap:6,
+export const ENHANCE = freeze({version:1, key:'forestEnhance031', write:false, maxRank:3, weaponPct:freeze([0,10,20,30,40,52,64,77,92,108,126]), armorHp:1, armorCap:6,
   maxStones:9999, maxBytes:8192, slots:freeze(['weapon',...ENH_ARMOR]),
   proposal:freeze({weapon:freeze({gold:freeze([15,25,40]),stones:freeze([1,1,2])}),armor:freeze({gold:freeze([20,35,55]),stones:freeze([1,2,3])})}),
   records:freeze([1,2]), caps:freeze({weapon:10,torso:3,legs:3,feet:3,neck:5,ears:5,ring:5}), jewelHp:1, jewelCap:10,
@@ -893,8 +894,28 @@ export const rankSlot=id=>{const s=slotOf(id);return typeof s==='string'&&Object
 export const rankCap=(id,version)=>version===1?(enhanceSlot(id)?ENHANCE.maxRank:0):version===2&&rankSlot(id)?ENHANCE.caps[rankSlot(id)]:0;
 /** Stored record version of a decoded state: 0 absent, 1 or 2. */
 export const enhanceRecord=state=>Object.hasOwn(state.hero,ENH_KEY)?state.hero[ENH_KEY].version:0;
-/** Weapon bonus of one rank, from the catalog base damage only (same expression as ForestGame.EnhanceWeaponBonus). */
-export const weaponBonus=(baseDamage,rank)=>baseDamage*rank*ENHANCE.weaponPct/100;
+/** 0.1.34 cumulative weapon percent of a rank (= GfEnhance.WeaponPctOf): 0 outside 1..caps.weapon. */
+export const weaponPctOf=rank=>Number.isInteger(rank)&&rank>=1&&rank<=ENHANCE.caps.weapon?ENHANCE.weaponPct[rank]:0;
+/** Weapon bonus of a rank, from the catalog base damage only (same expression as GfEnhance.WeaponBonus): base x pct / 100. */
+export const weaponBonus=(baseDamage,rank)=>weaponPctOf(rank)?baseDamage*weaponPctOf(rank)/100:0;
+// ---- 0.1.34 PvE DEFENSE OVERFLOW (mirrors GfSkills.DefenseOverflow; Unity applies it, this page only explains it) ------
+// raw = max(1, damage - defense) as before; overflow = max(0, defense - max(0, damage - 1)) is the defense that could not
+// subtract anything more; bps = floor(5000 x overflow / (6 + overflow)) (always < 50%) of what is still taken AFTER the
+// ordinary 수호태세 guard is prevented in the long run through a deterministic integer carry (whole points only, never
+// more than taken, remainder < 10000). Never on a perfect parry, never in PvP, never saved (scene / respawn / equip reset).
+// A contact fully absorbed is still a hit (normal 2.5 s immunity).
+export const DEFENSE_OVERFLOW=freeze({scale:10000, half:5000, knee:6});
+/** Overflow share in basis points (0..4999) of an incoming hit of `damage` against `defense`. */
+export function defenseOverflowBps(damage,defense){
+  const overflow=Math.max(0,defense-Math.max(0,damage-1));
+  return Math.floor(DEFENSE_OVERFLOW.half*overflow/(DEFENSE_OVERFLOW.knee+overflow));
+}
+/** One hit: {carry, prevented} from the previous carry, points taken after defense / guard and the hit's bps. */
+export function defenseOverflowStep(carry,taken,bps){
+  if(taken<=0||bps<=0)return {carry,prevented:0};
+  const acc=carry+taken*Math.min(bps,DEFENSE_OVERFLOW.half-1), prevented=Math.min(taken,Math.floor(acc/DEFENSE_OVERFLOW.scale));
+  return {carry:acc-prevented*DEFENSE_OVERFLOW.scale,prevented};
+}
 function validateEnhance(state){
   if(!Object.hasOwn(state.hero,ENH_KEY))return;
   try{
@@ -1008,7 +1029,7 @@ export function enhanceLaunch(state,c){
 // the roster character's own gold. Each action = exactly one debit / one rank / one rev.
 // 0.1.33: unchanged writer (same prices, CAS, stone shop); a v2 record keeps version 2, absent / v1 never becomes v2;
 // jewelry and rank 4+ are never quoted (read only). ENH_RISK: no risky roll / destruction exists in this release.
-export const ENHANCE_RELEASE='0.1.33';
+export const ENHANCE_RELEASE='0.1.34';
 export const ENHANCE_ACTIONS=true;
 export const ENH_RISK=false;
 export const ENH_SHOP=freeze({price:80,packs:freeze([1,5])});

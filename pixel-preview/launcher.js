@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement} from './forest.js?v=cache049-riskreaders033';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement} from './forest.js?v=cache050-balance034';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -12,7 +12,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.33-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.34-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -43,6 +43,10 @@ const effRows=[['attack','공격(피해+공격력)'],['rate','초당 기본 공�
 // When either side's weapon is v2: 'special' is the actual auto special cooldown (v1 includes c, v2 ignores c) and
 // 'cdr' is the manual skill cooldown only. Pure v1/static comparisons keep the published labels.
 const effLabelsV2={special:'자동 특수 쿨다운(초, 실제)',cdr:'스킬 쿨타임 감소%(수동 스킬만)'};
+// 0.1.34 PvE defense overflow (forest.js defenseOverflowBps = Unity GfSkills.DefenseOverflow): extra long-run reduction of
+// a 1- or 2-damage hit by this defense (whole points through a carry; never on a parry, never in PvP).
+const bpsPct=bps=>num(bps/100)+'%';
+const overflowText=def=>'피해1 '+bpsPct(defenseOverflowBps(1,def))+' · 피해2 '+bpsPct(defenseOverflowBps(2,def));
 function compareRows(c,item){
   if(!catalog)return '';
   const slot=slotOf(item);
@@ -58,7 +62,8 @@ function compareRows(c,item){
     const better=(lower?-d:d)>0;
     return '<tr><th scope="row">'+label+'</th><td>'+num(x)+'</td><td>'+num(y)+'</td><td>'+
       (d?'<em class="'+(better?'up':'down')+'">'+(d>0?'+':'')+num(d)+'</em>':'=')+'</td></tr>';
-  }).join('');
+  }).join('')+(a.def||b.def?'<tr><th scope="row">초과 방어 추가 경감(사냥)</th><td>'+overflowText(a.def)+'</td><td>'+overflowText(b.def)+'</td><td>'+
+    (a.def===b.def?'=':'')+'</td></tr>':'');
 }
 // Exact base numbers of the item's base, separate from rolled values.
 function baseLine(item){
@@ -111,10 +116,10 @@ const enhReason={gold:'금화 부족',stones:'강화석 부족',cap:'안전 강�
   weblocks:'이 브라우저에서 안전 잠금(Web Locks)을 쓸 수 없어 게스트 강화를 막았습니다 (소모 없음).',
   'invalid-enhance':'강화 기록 형식을 확인할 수 없어 중단했습니다 (기존 기록 유지).'};
 const reasonOf=r=>enhReason[r]||'실행하지 못했습니다 · 기존 기록은 그대로입니다.';
-// 0.1.33: weapon / armor / jewelry effect of a rank (jewelry has its own HP cap, never mixed with the armor cap).
+// 0.1.34: weapon = cumulative percent of the base (not per rank); armor / jewelry as 0.1.33. Effect of a rank (jewelry has its own HP cap, never mixed with the armor cap).
 function enhEffect(item,rank){
   const slot=rankSlot(item), base=slot==='weapon'&&catalog?catalog.stats[baseOf(item)]?.damage:undefined;
-  return slot==='weapon'?'기본 무기 피해 +'+(rank*ENHANCE.weaponPct)+'%'+(base!==undefined?' (+'+num(weaponBonus(base,rank))+')':''):
+  return slot==='weapon'?'기본 무기 피해 누적 +'+weaponPctOf(rank)+'%'+(base!==undefined?' (+'+num(weaponBonus(base,rank))+')':''):
     enhanceSlot(item)?'최대 체력 +'+(rank*ENHANCE.armorHp)+' (방어구 합계 최대 +'+ENHANCE.armorCap+')':
     '최대 체력 +'+(rank*ENHANCE.jewelHp)+' (장신구 합계 최대 +'+ENHANCE.jewelCap+', 방어구와 별도)';
 }
@@ -283,9 +288,11 @@ function enhanceGuide(){
   const e=ENHANCE, p=e.proposal, cost=x=>x.gold.map((g,i)=>'+'+(i+1)+' '+g+'G·강화석 '+x.stones[i]).join(' / ');
   return '<b>장비 강화 · '+esc(ENHANCE_RELEASE)+(ENHANCE_ACTIONS?' (가방·창고에서 강화)':' (읽기 전용)')+'</b>'+
     '<p class="rarity">성공 100% · 하락·파괴 없음 · 안전 강화 최대 +'+e.maxRank+' (+4 이상 강화 기능은 아직 없음) · 장신구 강화 없음(기존 기록 읽기만) · 1대1 연습에는 적용되지 않음</p>'+
-    '<p class="rarity">무기: 단계마다 기본 무기 피해 +'+e.weaponPct+'% (기록 한도 +'+e.caps.weapon+', 최대 +'+e.caps.weapon*e.weaponPct+'%) · 상의·바지·신발: 단계마다 최대 체력 +'+e.armorHp+
+    '<p class="rarity">무기: 기본 무기 피해 누적 '+e.weaponPct.slice(1).map((v,i)=>'+'+(i+1)+' '+v+'%').join(' / ')+' (단계별 합산이 아닌 해당 단계의 총량, 기록 한도 +'+e.caps.weapon+') · 상의·바지·신발: 단계마다 최대 체력 +'+e.armorHp+
     ' (각 +'+e.caps.torso+', 합계 최대 +'+e.armorCap+') · 목걸이·귀걸이·반지: 단계마다 최대 체력 +'+e.jewelHp+' (각 +'+e.caps.neck+', 장신구 합계 최대 +'+e.jewelCap+', 방어구와 별도)</p>'+
-    '<p class="rarity">비용 무기 '+cost(p.weapon)+' · 방어구 '+cost(p.armor)+' · 강화석은 가방의 강화석 상점에서 금화 '+ENH_SHOP.price+'G에 구매 (드롭 없음)</p>';
+    '<p class="rarity">비용 무기 '+cost(p.weapon)+' · 방어구 '+cost(p.armor)+' · 강화석은 가방의 강화석 상점에서 금화 '+ENH_SHOP.price+'G에 구매 (드롭 없음)</p>'+
+    '<p class="rarity">초과 방어(사냥 전용): 방어가 받는 피해보다 높아 더 깎을 수 없는 부분이 추가 경감으로 바뀜 · 예: 방어 4 → 피해1 '+bpsPct(defenseOverflowBps(1,4))+' · 피해2 '+bpsPct(defenseOverflowBps(2,4))+
+    ' (항상 50% 미만, 수호태세 후 적용, 완벽 막기·1대1 연습 제외, 완전히 막아도 피격 무적 시간은 그대로)</p>';
 }
 
 // 0.1.20 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
@@ -860,7 +867,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache049-riskreaders033';
+const BUILD_KEY='cache050-balance034';
 function enter(){
   frozen=snapshot(session.base,selected(session).characterId);
   const c=selected(session.base);

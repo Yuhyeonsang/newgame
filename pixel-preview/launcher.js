@@ -77,10 +77,23 @@ function optionSummary(item,current){
       ${comparison?`<span class="roll-delta">${r.delta}</span>`:''}</div>`).join('')}
   </section>`;
 }
+// Compact list: the item's own rolled options only (no equipped deltas, no absent/lost rows).
+// Fixed-option statics show their existing label; plain base items show no option line.
+const optLabel=r=>r.key==='a'?'공격 간격':r.label;
+function ownOptions(id){
+  if(isInstance(id))return rolledOptions(id).filter(r=>!r.lost&&r.raw!==null).map(r=>
+    '<span class="opt" data-key="'+r.key+'" data-rank="'+r.rank+'"><span class="opt-k">'+esc(optLabel(r))+'</span> <b>'+esc(r.value)+'</b>'+
+    '<span class="sr"> '+tierText[r.rank]+'</span></span>').join('');
+  return info(id)?.rarity!=='common'?'<span class="opt fixed">고정 옵션</span>':'';
+}
+// 상세보기 state: collapsed by default; kept only while the same item stays selected in the same tab.
+let detailOpen=false, detailKey=null;
 function inventory(c){
   const list=inStorage?c.storage:c.bag;
   if(!list.includes(focusItem))focusItem=list[0];
   const item=focusItem, owned=!!item, worn=owned&&c.equipped.includes(item);
+  const key=owned?(inStorage?'s|':'b|')+item:null;
+  if(key!==detailKey){detailOpen=false;detailKey=key}
   const slot=owned?slotOf(item):null, current=slot?c.equipped.find(id=>slotOf(id)===slot):undefined;
   // Only truly equipped items fill a slot; owned-but-unequipped items stay in the bag grid.
   const cells=SLOTS.map(([key,label])=>{
@@ -92,10 +105,12 @@ function inventory(c){
   });
   const tiles=list.map(id=>{
     const on=c.equipped.includes(id);
-    const state=on?'장착 중':inStorage?'창고 보관':'가방';
-    return '<button data-item="'+esc(id)+'" aria-label="'+esc(displayName(id)+' · '+gradeName(id)+' · '+state)+'" aria-pressed="'+(id===item)+
-      '" class="tile '+rarityClass(id)+(on?' worn':'')+'">'+icon(id)+nameSpan(id)+
-      (on?'<small class="badge">장착</small>':inStorage?'<small class="badge store">보관</small>':'')+'</button>';
+    const opts=ownOptions(id);
+    return '<button data-item="'+esc(id)+'" aria-pressed="'+(id===item)+
+      '" class="tile '+rarityClass(id)+(on?' worn':'')+'">'+icon(id)+'<span class="ln">'+nameSpan(id)+
+      ' <small class="rar '+rarityClass(id)+'">'+esc(gradeName(id))+'</small>'+
+      (on?' <small class="badge">장착</small>':inStorage?' <small class="badge store">보관</small>':'<span class="sr"> · 가방</span>')+'</span>'+
+      (opts?'<span class="opts-list">'+opts+'</span>':'')+'</button>';
   });
   const price=owned?saleValue(item):0, confirm=selling===item;
   const sale=!price||worn?'':saleCapped(c,item)?'<button disabled>금화 한도 · 판매 불가</button>':
@@ -106,23 +121,30 @@ function inventory(c){
     button('equip',current?'교체':'장착',true)+(roomStore?button('move','창고에 맡기기'):'<button disabled>창고 가득</button>')+sale;
   let detail='<div class="detail">창고가 비어 있습니다.<br>가방에서 미장착 장비를 골라 맡기세요.</div>';
   if(owned){
-    const rows=compareRows(c,item);
-    const where=worn?'장착 중':inStorage?'창고 보관 중 · 가방으로 찾은 뒤 장착할 수 있습니다':'가방 · 미장착';
-    const info2=catalog?.stats[baseOf(item)]?.description;
-    const options=isInstance(item)?optionSummary(item,current):
-      items[item].rarity!=='common'?'<p class="opts">고정 옵션 장비'+(items[item].slot==='weapon'?' · 더 이상 나오지 않지만 보유분은 그대로':'')+'</p>':'';
-    detail='<div class="detail"><strong>'+esc(slotLabel[slot])+' · '+nameSpan(item)+
-      ' <small class="rar '+rarityClass(item)+'">'+esc(gradeName(item))+'</small></strong>'+
-      options+'<p class="state">'+where+'</p>'+(info2?'<p class="desc">'+esc(info2)+'</p>':'')+baseLine(item)+
-      '<p class="vs">현재 <b>'+(current?nameSpan(current):'빈칸')+'</b> → 선택 <b>'+nameSpan(item)+'</b> · 전체 능력치 비교</p>'+
-      (rows?'<table class="cmp"><thead><tr><th scope="col">능력치</th><th scope="col">현재</th><th scope="col">선택 시</th><th scope="col">차이</th></tr></thead><tbody>'+
-        rows+'</tbody></table>':'<p class="values">능력치 정보를 불러올 수 없습니다.</p>')+
-      '<div class="row">'+actions+'</div></div>';
+    // Collapsed: name, actions and the toggle only. Expanded: base, full current-vs-selected comparison, option deltas.
+    let more='';
+    if(detailOpen){
+      const rows=compareRows(c,item);
+      const where=worn?'장착 중':inStorage?'창고 보관 중 · 가방으로 찾은 뒤 장착할 수 있습니다':'가방 · 미장착';
+      const info2=catalog?.stats[baseOf(item)]?.description;
+      // Own option values are already in the list row; the detail adds only the equipped comparison.
+      const options=isInstance(item)?(current&&current!==item?optionSummary(item,current):''):
+        items[item].rarity!=='common'?'<p class="opts">고정 옵션 장비'+(items[item].slot==='weapon'?' · 더 이상 나오지 않지만 보유분은 그대로':'')+'</p>':'';
+      more='<p class="state">'+where+'</p>'+options+(info2?'<p class="desc">'+esc(info2)+'</p>':'')+baseLine(item)+
+        '<p class="vs">현재 <b>'+(current?nameSpan(current):'빈칸')+'</b> → 선택 <b>'+nameSpan(item)+'</b> · 전체 능력치 비교</p>'+
+        (rows?'<table class="cmp"><thead><tr><th scope="col">능력치</th><th scope="col">현재</th><th scope="col">선택 시</th><th scope="col">차이</th></tr></thead><tbody>'+
+          rows+'</tbody></table>':'<p class="values">능력치 정보를 불러올 수 없습니다.</p>');
+    }
+    detail='<div class="detail"><strong>'+icon(item)+esc(slotLabel[slot])+' · '+nameSpan(item)+
+      ' <small class="rar '+rarityClass(item)+'">'+esc(gradeName(item))+'</small>'+(worn?' <small class="badge">장착</small>':'')+'</strong>'+
+      '<div class="row">'+actions+'</div>'+
+      '<button id="details" class="more-toggle" aria-expanded="'+detailOpen+'" aria-controls="item-more">'+(detailOpen?'상세 닫기 ▲':'상세보기 ▼')+'</button>'+
+      '<div id="item-more" class="more"'+(detailOpen?'':' hidden')+'>'+more+'</div></div>';
   }
   return `<div class="rack">${cells.join('')}</div><div class="pack">
     <div class="row"><button id="bag" aria-pressed="${!inStorage}">가방 · ${c.bag.length}/${BAG_LIMIT}</button>
     <button id="storage" aria-pressed="${inStorage}">창고 · ${c.storage.length}/${STORAGE_LIMIT}</button></div>
-    ${owned?`<div class="grid">${tiles.join('')}</div>`:''}${detail}
+    ${owned?`<div class="grid list" role="group" aria-label="${inStorage?'창고':'가방'} 장비 목록">${tiles.join('')}</div>`:''}${detail}
     </div>`;
 }
 
@@ -298,7 +320,7 @@ function render(next=page){
   }
   if(next!==page && page==='lobby' && ['skills','maps','select','info','social'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
-  if(next==='info'&&page!==next){inStorage=false;focusItem=selected(session).bag[0]}
+  if(next==='info'&&page!==next){inStorage=false;focusItem=selected(session).bag[0];detailOpen=false;detailKey=null}
   page=next;
   document.querySelector('main').setAttribute('data-page',page);
   const s=session,c=selected(s),list=s?.roster?.characters;
@@ -587,7 +609,17 @@ $('panel').oninput=e=>{
 // The browser's synthesized click right after is swallowed; mouse and keyboard keep using click.
 let tabDown=null,tabTap=null;
 const TAB_SLOP=12,TAB_GHOST=800;
-function selectTab(id){inStorage=id==='storage';focusItem=null;render()}
+function selectTab(id){inStorage=id==='storage';focusItem=null;detailOpen=false;detailKey=null;render()}
+// Re-render the inventory in place: keep the list and panel scroll positions, return focus without scrolling.
+function rerenderInventory(focus){
+  const grid=document.querySelector('.pack .grid'), content=document.querySelector('.content');
+  const gridTop=grid?.scrollTop, contentTop=content?.scrollTop;
+  render();
+  const g=document.querySelector('.pack .grid'), ct=document.querySelector('.content');
+  if(g&&gridTop!=null)g.scrollTop=gridTop;
+  if(ct&&contentTop!=null)ct.scrollTop=contentTop;
+  focus?.()?.focus?.({preventScroll:true});
+}
 const tabAt=(x,y)=>document.elementFromPoint?.(x,y)?.closest?.('#bag,#storage')?.id;
 $('panel').onpointerdown=e=>{
   const t=e.pointerType!=='mouse'&&e.isPrimary!==false&&e.target.closest?.('#bag,#storage');
@@ -688,13 +720,16 @@ $('panel').onclick=async e=>{
     if(target.dataset?.item){
       if(focusItem!==target.dataset.item)selling=null;
       focusItem=target.dataset.item;
-      const gridTop=target.closest('.grid')?.scrollTop;
+      const inList=!!target.closest('.grid');
       inStorage=c.storage.includes(focusItem);
-      render();
-      const grid=document.querySelector('.pack .grid');
-      if(grid && gridTop!=null) grid.scrollTop=gridTop;
-      document.querySelector('.pack .rolls')?.scrollIntoView({block:'nearest',behavior:'instant'});
-      return;
+      // No auto-scroll to the detail: the list stays where the user was.
+      return rerenderInventory(()=>[...document.querySelectorAll('[data-item]')]
+        .find(b=>b.dataset.item===focusItem&&!!b.closest('.grid')===inList));
+    }
+    if(id==='details'){
+      selling=null;
+      detailOpen=!detailOpen;
+      return rerenderInventory(()=>$('details'));
     }
     if(id==='sell'){
       // Explicit two-step sale of an unequipped rolled weapon. Static items have no sale button.

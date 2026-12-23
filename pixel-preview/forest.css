@@ -346,3 +346,36 @@ p.rarity{font-size:12px;margin:2px 0;overflow-wrap:anywhere}
  [data-page=skills] .game .content{grid-column:2}
  [data-page=lobby] aside{grid-template-columns:repeat(3,1fr)}
 }
+
+/* 0.1.21 compact inventory list: one row per item (icon, name, grade, badge, own options); the selected card shows
+   name/actions/상세보기 only. Selectors are .pack .grid.list (0,3,0)+ to beat .pack .grid / .pack .grid .tile span. */
+.pack .grid.list{grid-template-columns:minmax(0,1fr);gap:4px;min-height:0;max-height:clamp(168px,42dvh,320px);align-content:start;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+.pack .grid.list .tile{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;column-gap:7px;row-gap:1px;min-height:44px;padding:5px 20px 5px 6px;text-align:left;font-size:13px;line-height:17px}
+.pack .grid.list .tile svg{grid-row:1/span 2;align-self:center;width:24px;height:24px;margin:0}
+.pack .grid.list .tile span:not(.sr){display:block;-webkit-line-clamp:none;line-clamp:none;overflow:visible;max-width:none;font-size:inherit;line-height:inherit}
+.pack .grid.list .tile span.ln{display:flex;align-items:center;gap:4px;min-width:0;grid-column:2}
+.pack .grid.list .tile .ln>span:not(.sr){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.pack .grid.list .tile .ln small{flex:none;font-size:10px;line-height:13px}
+.pack .grid.list .tile small.badge{position:static;font-size:10px;line-height:13px}
+.pack .grid.list .tile span.opts-list{display:grid;grid-column:2;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));column-gap:10px;font-size:11px;line-height:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.pack .grid.list .tile span.opt{display:flex;justify-content:space-between;gap:4px;min-width:0;color:#fff;white-space:nowrap}
+.pack .grid.list .tile span.opt[data-rank=mid]{color:#67efff}
+.pack .grid.list .tile span.opt[data-rank=high]{color:#ffe360}
+.pack .grid.list .tile span.opt.fixed{color:#c4d9e6}
+.pack .grid.list .tile .opt span.opt-k{color:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pack .grid.list .tile .opt b{color:inherit;flex:none}
+.pack .detail{min-height:0;display:grid;gap:6px}
+.pack .detail strong{display:flex;align-items:center;flex-wrap:wrap;gap:4px;overflow-wrap:anywhere}
+.pack .detail strong svg{width:22px;height:22px}
+.pack .detail small.badge{color:#0f2a2a;background:#85ffcd;border-radius:3px;padding:0 3px;font-size:10px;line-height:13px;font-weight:700}
+.pack .detail .more-toggle{width:100%;min-height:44px;font-size:14px}
+.pack .detail .more{display:grid;gap:2px;min-width:0}
+.pack .detail .more[hidden],.more[hidden]{display:none}
+@media(orientation:landscape) and (max-height:510px){
+ .pack .grid.list{max-height:min(38dvh,180px)}
+ .pack .detail{gap:3px}
+}
+@media(max-width:370px){
+ .pack .grid.list .tile{padding:4px 18px 4px 5px;column-gap:5px}
+ .pack .grid.list .tile span.opts-list{column-gap:6px}
+}

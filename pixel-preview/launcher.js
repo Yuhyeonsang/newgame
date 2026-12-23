@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon} from './forest.js?v=cache046-gearissue030';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankOf,weaponBonus} from './forest.js?v=cache047-enhreaders031';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -12,7 +12,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.30-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.31-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -46,7 +46,8 @@ const effLabelsV2={special:'자동 특수 쿨다운(초, 실제)',cdr:'스킬 �
 function compareRows(c,item){
   if(!catalog)return '';
   const slot=slotOf(item);
-  const a=loadout(c,c.equipped,catalog),b=loadout(c,c.equipped.filter(id=>slotOf(id)!==slot).concat(item),catalog);
+  const ranks=enhFor(c)?.ranks;
+  const a=loadout(c,c.equipped,catalog,ranks),b=loadout(c,c.equipped.filter(id=>slotOf(id)!==slot).concat(item),catalog,ranks);
   if(!a||!b)return '';
   const v2=c.equipped.concat(item).some(id=>slotOf(id)==='weapon'&&info(id)?.version===2);
   return effRows.map(([key,label0,lower])=>{
@@ -69,7 +70,11 @@ function baseLine(item){
     '공격 '+s.atk+' · 방어 '+s.def+' · 체력 '+s.hp+' · 이속 '+s.speed+'%')+'</p>';
 }
 const rarityClass=id=>'r-'+(info(id)?.rarity??'common');
-const displayName=id=>isInstance(id)?nameOf(id).replace(/ #[0-9a-z]+$/i,''):nameOf(id);
+// 0.1.31: existing enhancement rank of the rendered character (read only; nothing here creates or spends).
+let enhNow=null;
+const enhFor=c=>session?.base&&c?enhanceView(session.base,c):null;
+const rankText=id=>{const r=rankOf(enhNow,id);return r?' +'+r:''};
+const displayName=id=>(isInstance(id)?nameOf(id).replace(/ #[0-9a-z]+$/i,''):nameOf(id))+rankText(id);
 const nameSpan=id=>'<span class="name-'+rarityClass(id)+'">'+esc(displayName(id))+'</span>';
 const tierText={low:'하',mid:'중',high:'상',neutral:'동일'};
 function optionSummary(item,current){
@@ -95,6 +100,16 @@ function ownOptions(id){
     '<span class="opt" data-key="'+r.key+'" data-rank="'+r.rank+'"><span class="opt-k">'+esc(optLabel(r))+'</span> <b>'+esc(r.value)+'</b>'+
     '<span class="sr"> '+tierText[r.rank]+'</span></span>').join('');
   return info(id)?.rarity!=='common'?'<span class="opt fixed">고정 옵션</span>':'';
+}
+// 0.1.31 enhancement status of one item: rank effect, lock, stones. Read only: no enhance / lock / exchange button.
+function enhanceLine(item,view,locked){
+  const slot=enhanceSlot(item), r=rankOf(view,item);
+  const base=slot==='weapon'&&catalog?catalog.stats[baseOf(item)]?.damage:undefined;
+  const effect=!slot?'장신구는 강화 대상이 아닙니다':!r?'강화 +0':slot==='weapon'?
+    '강화 +'+r+' · 기본 무기 피해 +'+(r*ENHANCE.weaponPct)+'%'+(base!==undefined?' (+'+num(weaponBonus(base,r))+')':''):
+    '강화 +'+r+' · 최대 체력 +'+(r*ENHANCE.armorHp)+' (방어구 합계 최대 +'+ENHANCE.armorCap+')';
+  return '<p class="enh" data-rank="'+r+'"'+(locked?' data-locked="1"':'')+'>'+esc(effect)+(locked?' · 잠금(판매 불가)':'')+
+    ' · 강화석 '+(view?.stones??0)+'개 · 강화 기능 준비 중(읽기 전용)</p>';
 }
 // 상세보기 state: collapsed by default; kept only while the same item stays selected in the same tab.
 let detailOpen=false, detailKey=null;
@@ -124,8 +139,8 @@ function inventory(c){
       (on?' <small class="badge">장착</small>':inStorage?' <small class="badge store">보관</small>':'<span class="sr"> · 가방</span>')+'</span>'+
       (opts?'<span class="opts-list">'+opts+'</span>':'')+'</button>';
   });
-  const price=owned?saleValue(item):0, confirm=selling===item;
-  const sale=!price||worn?'':saleCapped(c,item)?'<button disabled>금화 한도 · 판매 불가</button>':
+  const price=owned?saleValue(item):0, confirm=selling===item, view=enhFor(c), locked=owned&&!!view?.locks.includes(item);
+  const sale=!price||worn?'':locked?'<button disabled>잠금 · 판매 불가</button>':saleCapped(c,item)?'<button disabled>금화 한도 · 판매 불가</button>':
     button('sell',confirm?'판매 확정 +'+price+' 골드':'판매 '+price+' 골드',confirm);
   const roomBag=c.bag.length<BAG_LIMIT, roomStore=c.storage.length<STORAGE_LIMIT;
   const actions=inStorage?(roomBag?button('move','가방으로 찾기',true):'<button disabled>가방 가득</button>')+sale:
@@ -157,7 +172,7 @@ function inventory(c){
       '<span class="sr"> · 선택한 장비</span></strong>'+
       '<button id="details" class="more-toggle" aria-expanded="'+detailOpen+'" aria-controls="item-more">'+(detailOpen?'상세 닫기 ▲':'상세보기 ▼')+'</button>'+
       '<button id="sheetClose" class="sheet-close" aria-label="선택 닫기">✕</button></div>'+
-      (opts?'<div class="sheet-opts" aria-label="추가 옵션">'+opts+'</div>':'')+
+      (opts?'<div class="sheet-opts" aria-label="추가 옵션">'+opts+'</div>':'')+enhanceLine(item,view,locked)+
       '<div id="item-more" class="more" role="region" aria-label="상세 비교" tabindex="0"'+(detailOpen?'':' hidden')+'>'+more+'</div>'+
       '<div class="row sheet-actions">'+actions+'</div></div></section>';
   }
@@ -195,7 +210,15 @@ function forestDrops(c){
     '<p class="rarity">'+(catalog?.pity?catalog.pity+'번 연속 실패하면 아직 없는 부위 1개 보장 · ':'')+
     '같은 부위의 기본·고정 옵션·무작위 장비 중 하나라도 있으면 첫 장비는 다시 나오지 않습니다 · 해당 몬스터 부위를 모두 모은 뒤에는 보장 대신 소량 금화</p>'+
     '<p class="rarity">추가 무작위 장비: 처치마다 '+pct(v3.repeatPpm/1e6)+' · 6개 부위 중 무작위 · 옵션('+esc(v3opts)+') 개수 = 등급</p>'+
-    '<p class="rarity">'+v3grades+'</p>';
+    '<p class="rarity">'+v3grades+'</p>'+enhanceGuide();
+}
+// 0.1.31: published ENHANCE (manifest enhance031). Reader only: shows existing ranks, the 0.1.32 costs are a proposal.
+function enhanceGuide(){
+  const e=ENHANCE, p=e.proposal, cost=x=>x.gold.map((g,i)=>'+'+(i+1)+' '+g+'G·강화석 '+x.stones[i]).join(' / ');
+  return '<b>장비 강화 · 준비 중 (읽기 전용)</b>'+
+    '<p class="rarity">이미 있는 강화 단계만 적용 · 새 강화·잠금·재료 교환·소모 없음 · 1대1 연습에는 적용되지 않음</p>'+
+    '<p class="rarity">무기: 단계마다 기본 무기 피해 +'+e.weaponPct+'% · 상의·바지·신발: 단계마다 최대 체력 +'+e.armorHp+' (합계 최대 +'+e.armorCap+') · 장신구 없음 · 최대 +'+e.maxRank+'</p>'+
+    '<p class="rarity">예정 비용(미적용) 무기 '+cost(p.weapon)+' · 방어구 '+cost(p.armor)+' · 강화석 획득처는 추후 공개</p>';
 }
 
 // 0.1.20 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
@@ -505,6 +528,7 @@ function sprite(type){
   portrait($('hero'),worn,type);
 }
 function render(next=page){
+  enhNow=enhFor(session?selected(session):null);
   if(next==='skills'&&page!==next){
     expected=session.base;
     draft={...snapshot(expected,selected(session).characterId)};
@@ -606,7 +630,7 @@ function leavePvp(f){
 }
 function detach(){
   if(frameMode==='pvp')leavePvp(frame);
-  pvpConfig=null; frameMode=null; nodesFrozen=null;
+  pvpConfig=null; frameMode=null; nodesFrozen=null; enhanceFrozen=null;
   frame?.remove(); frame=null;
   document.body.classList.remove('play');
   document.querySelector('main').hidden=false;
@@ -696,7 +720,7 @@ async function flush(s){
   return ok;
 }
 
-let frozen, nodesFrozen=null;
+let frozen, nodesFrozen=null, enhanceFrozen=null;
 const matchingFrame=(mode,version,source)=>frameMode===mode&&version===BRIDGE&&!!frame?.isConnected&&source===frame.contentWindow;
 // PvE bridge: never answers a pvp frame, whatever its origin or bridge version.
 window.RiftForestLoad=(version,source)=>frameMode!=='pvp'&&active(session)&&matchingFrame('pve',version,source)?JSON.stringify({...selected(session),...frozen}):'';
@@ -707,6 +731,14 @@ window.RiftForestLoad=(version,source)=>frameMode!=='pvp'&&active(session)&&matc
 // an invalid or unauthorized call is always '{}', never '' or undefined.
 window.RiftForestNodes=(version,source)=>{
   const f=nodesFrozen, c=selected(session);
+  if(frameMode!=='pve'||!f||!active(session)||!matchingFrame('pve',version,source)||
+     !c||c.characterId!==f.id||c.job!==f.job||c.level!==f.level)return '{}';
+  return f.text;
+};
+// 0.1.31 enhancement (separate from the v4 DTO and from nodes, same gating): '' = no saved entry (exact baseline),
+// '{"version":1,"ranks":...,"locks":...}' for the character that entered, '{}' for anything else. Never answers PvP.
+window.RiftForestEnhance=(version,source)=>{
+  const f=enhanceFrozen, c=selected(session);
   if(frameMode!=='pve'||!f||!active(session)||!matchingFrame('pve',version,source)||
      !c||c.characterId!==f.id||c.job!==f.job||c.level!==f.level)return '{}';
   return f.text;
@@ -723,7 +755,7 @@ window.RiftForestSave=(p,version,source)=>{
     const current=selected(s);
     const next=echoedProfile(p,current,frozen);
     // Static items never vanish; a sold instance must be paid for; seq/rolls/progress never go back.
-    if(!bridgeAccepts(current,next))return false;
+    if(!bridgeAccepts(current,next,enhanceView(s.base,current).locks))return false;
     if(JSON.stringify(next)!==JSON.stringify(current)){
       const moved=JSON.stringify(current.storage)!==JSON.stringify(next.storage);
       Object.assign(current,next);
@@ -748,16 +780,17 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache046-gearissue030';
+const BUILD_KEY='cache047-enhreaders031';
 function enter(){
   frozen=snapshot(session.base,selected(session).characterId);
   const c=selected(session.base);
   nodesFrozen=Object.freeze({id:c.characterId,job:c.job,level:c.level,text:nodesLaunch(session.base,c)});
+  enhanceFrozen=Object.freeze({id:c.characterId,job:c.job,level:c.level,text:enhanceLaunch(session.base,c)});
   attach('pve','고블린 숲','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY);
 }
 // Same Unity scene/loader as the hunt, explicit pvp mode. Nothing of the save is handed over beyond `config`.
 function enterPvp(config){
-  frozen=undefined; nodesFrozen=null;
+  frozen=undefined; nodesFrozen=null; enhanceFrozen=null;
   pvpConfig=config;
   attach('pvp','1대1 연습','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY+'&mode=pvp');
 }
@@ -984,7 +1017,7 @@ $('panel').onclick=async e=>{
       // Explicit two-step sale of an unequipped rolled weapon. Static items have no sale button.
       if(selling!==focusItem){selling=focusItem;return rerenderInventory(()=>$('sell'))}
       selling=null;
-      if(sell(c,focusItem)){focusItem=null;change(s,true)}
+      if(sell(c,focusItem,enhFor(c)?.locks)){focusItem=null;change(s,true)}
       return rerenderInventory(()=>$('sell')??$(inStorage?'storage':'bag'));
     }
     selling=null;

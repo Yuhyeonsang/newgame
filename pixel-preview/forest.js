@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.30-goblin';
+export const VERSION = '0.1.31-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -589,9 +589,10 @@ export function equip(c,id){
 /** True when selling would push gold past the int cap. Checked before anything is removed. */
 export const saleCapped = (c,id) => c.gold>INT_MAX-saleValue(id);
 /** Explicit sale of an unequipped rolled instance. Static catalog items can never be sold. */
-export function sell(c,id){
+export function sell(c,id,locks){
   const price=saleValue(id);
-  if(!price||c.equipped.includes(id)||saleCapped(c,id))return 0;
+  // 0.1.31: an existing enhancement lock (read-only here) blocks the sale; it never blocks transfer or equip.
+  if(!price||c.equipped.includes(id)||saleCapped(c,id)||(Array.isArray(locks)&&locks.includes(id)))return 0;
   const list=c.bag.includes(id)?c.bag:c.storage.includes(id)?c.storage:null;
   if(!list)return 0;
   list.splice(list.indexOf(id),1);
@@ -604,10 +605,12 @@ export function sell(c,id){
  * when gold rose by at least its sale value. Progress, seq and rolls never go back; new instances carry
  * numbers above the previous seq and there are never more of them than new rolls.
  */
-export function bridgeAccepts(current,next){
+export function bridgeAccepts(current,next,locks){
   const before=new Set([...current.bag,...current.storage]), after=new Set([...next.bag,...next.storage]);
   const removed=[...before].filter(id=>!after.has(id));
   if(removed.some(id=>!isInstance(id)))return false;
+  // 0.1.31: a locked item (existing forestEnhance031 lock of this character) never leaves through the bridge.
+  if(Array.isArray(locks)&&removed.some(id=>locks.includes(id)))return false;
   // A sold instance must already be unequipped in the last accepted save (no unequip+sell in one step).
   if(removed.some(id=>current.equipped.includes(id)))return false;
   const owed=removed.reduce((n,id)=>n+saleValue(id),0);
@@ -644,6 +647,10 @@ export function resolveCatalog(data){
     check(object(data.lootV3));
     const {note:v3note,...v3}=data.lootV3;
     check(JSON.stringify(v3)===JSON.stringify(V3_DROP));
+    // 0.1.31: the published enhancement rules (reader, write:false, proposed 0.1.32 costs) must equal ENHANCE.
+    check(object(data.enhance031));
+    const {note:enhNote,...enh}=data.enhance031;
+    check(JSON.stringify(enh)===JSON.stringify(ENHANCE));
     const stats={};
     const pick=src=>Object.fromEntries(STAT_KEYS.map(k=>{
       const v=src[k]===undefined?0:src[k];
@@ -660,7 +667,8 @@ export function resolveCatalog(data){
     check(Object.keys(stats).length===CATALOG_SIZE);
     const drops=data.drops.filter(d=>object(d) && baseIds.includes(d.gear) && items[d.gear].slot!=='weapon' && typeof d.chance==='number')
       .map(d=>({creature:String(d.creature),gear:d.gear,chance:d.chance}));
-    return {stats,drops,pity:Number.isInteger(data.dropRules.pityKills)?data.dropRules.pityKills:0,skills:SKILLS,lootV3:V3_DROP};
+    return {stats,drops,pity:Number.isInteger(data.dropRules.pityKills)?data.dropRules.pityKills:0,skills:SKILLS,lootV3:V3_DROP,
+      enhance:ENHANCE,enhanceNote:String(enhNote??'')};
   }catch{return null}
 }
 
@@ -691,15 +699,17 @@ export function statsOf(id,catalog){
     charge:LOOT.chargeBase*(100+v('m'))/100, special:LOOT.specialIntervals*b.cooldown*(100-v('c'))/100};
 }
 /** Effective character totals for a set of worn ids (same formulas as the Unity inventory). */
-export function loadout(c,worn,catalog){
+export function loadout(c,worn,catalog,ranks){
   const list=worn.map(id=>statsOf(id,catalog));
   if(list.some(s=>!s))return null;
   const wid=worn.find(id=>slotOf(id)==='weapon');
   const w=list[worn.findIndex(id=>slotOf(id)==='weapon')]??{damage:0,cooldown:0,special:0,charge:0,leech:0,range:0,knock:0};
   const cdr=skillCdr(parseLoot(wid)?.sums.c??0);
   const sum=k=>list.reduce((n,s)=>n+s[k],0);
-  return {attack:w.damage+sum('atk'),interval:w.cooldown,rate:w.cooldown?1/w.cooldown:0,special:w.special,cdr,charge:w.charge,leech:Math.min(3,w.leech),
-    hp:20+Math.min(50,c.level-1)+sum('hp'),def:sum('def'),speed:sum('speed'),range:w.range,knock:w.knock};
+  // 0.1.31 enhancement (reader): same grouping as Unity (weapon damage + (atk + bonus)); rank 0 / no ranks = exact old numbers.
+  const e=enhanceBonus(worn,ranks,catalog);
+  return {attack:w.damage+(sum('atk')+e.damage),interval:w.cooldown,rate:w.cooldown?1/w.cooldown:0,special:w.special,cdr,charge:w.charge,leech:Math.min(3,w.leech),
+    hp:20+Math.min(50,c.level-1)+sum('hp')+e.hp,def:sum('def'),speed:sum('speed'),range:w.range,knock:w.knock};
 }
 
 // ---- Roster codec ------------------------------------------------------------------------------
@@ -733,6 +743,7 @@ export function decode(doc){
   const state=decodeRoster(doc);
   validateNodes(state);
   validatePresets(state);
+  validateEnhance(state);
   return state;
 }
 function validatePresets(state){
@@ -839,6 +850,123 @@ export function nodesLaunch(state,c){
     if(text===undefined)return '';
     check(nodesFit(c,text));
     return JSON.stringify({version:1,nodes:text});
+  }catch{return '{}'}
+}
+// ---- 0.1.31 enhancement READER (writer is 0.1.32) ----------------------------------------------------------------
+// Optional hero sibling forestEnhance031 = {version:1,characters:{[characterId]:{rev,stones,ranks:{[itemId]:1..3},locks:[itemId]}}}.
+// 0.1.31 never creates a rank, lock or stone and never spends gold/stones (write:false); it only reads existing,
+// validated records. Absent subtree or entry = exact +0 baseline. Ranks: weapon +2% of the catalog BASE weapon damage
+// per rank (never rolled d, attack power or another stat); torso/legs/feet +1 max HP per rank, total capped at 6;
+// jewelry never. PvE only (PvP is normalized and never receives it). Older 0.1.30 clients ignore the sibling, round-trip
+// it untouched and do not honor locks; entries of items they sold or characters they deleted become stale/orphan:
+// ignored by stats, pruned only on an explicit 0.1.31 roster write, and an orphan id is never inherited (enhance-orphan).
+// Minimum rollback target for a save holding locks: 0.1.31 (0.1.30 would let a locked item be sold).
+const ENH_ARMOR=freeze(['torso','legs','feet']);
+export const ENHANCE = freeze({version:1, key:'forestEnhance031', write:false, maxRank:3, weaponPct:2, armorHp:1, armorCap:6,
+  maxStones:9999, maxBytes:8192, slots:freeze(['weapon',...ENH_ARMOR]),
+  proposal:freeze({weapon:freeze({gold:freeze([15,25,40]),stones:freeze([1,1,2])}),armor:freeze({gold:freeze([20,35,55]),stones:freeze([1,2,3])})})});
+export const ENH_KEY=ENHANCE.key;
+const ENH_LIMIT=BAG_LIMIT+STORAGE_LIMIT;
+const enhanceEntries=hero=>Object.hasOwn(hero,ENH_KEY)?hero[ENH_KEY].characters:null;
+const plain=x=>object(x)&&Object.getPrototypeOf(x)===Object.prototype;
+const safeKey=id=>typeof id==='string'&&!(id in Object.prototype);
+/** Enhanceable slot of an item id (weapon / torso / legs / feet), else null. */
+export const enhanceSlot=id=>ENHANCE.slots.includes(slotOf(id))?slotOf(id):null;
+/** Weapon bonus of one rank, from the catalog base damage only (same expression as ForestGame.EnhanceWeaponBonus). */
+export const weaponBonus=(baseDamage,rank)=>baseDamage*rank*ENHANCE.weaponPct/100;
+function validateEnhance(state){
+  if(!Object.hasOwn(state.hero,ENH_KEY))return;
+  try{
+    const data=state.hero[ENH_KEY];
+    check(plain(data)&&Object.keys(data).length===2&&data.version===1&&plain(data.characters));
+    check(JSON.stringify(data).length<=ENHANCE.maxBytes);
+    const list=Object.entries(data.characters);
+    check(list.length<=3);
+    for(const [id,e] of list){
+      check(idOk(id)&&safeKey(id)&&plain(e)&&Object.keys(e).length===4&&['rev','stones','ranks','locks'].every(k=>Object.hasOwn(e,k)));
+      check(Number.isInteger(e.rev)&&e.rev>=1&&e.rev<=INT_MAX&&Number.isInteger(e.stones)&&e.stones>=0&&e.stones<=ENHANCE.maxStones);
+      check(plain(e.ranks)&&Array.isArray(e.locks)&&e.locks.length<=ENH_LIMIT&&Object.keys(e.ranks).length<=ENH_LIMIT);
+      check(e.locks.every(x=>typeof x==='string')&&new Set(e.locks).size===e.locks.length);
+      const c=state.roster.characters.find(c=>c.characterId===id);
+      const owned=c?new Set([...c.bag,...c.storage]):null;
+      const numbers=c?new Set([...owned].map(x=>parseLoot(x)?.number).filter(n=>n!==undefined)):null;
+      // Live character: owned, or an instance it really could have had and sold (issued number, own job, unused number).
+      // A missing static (fixed gear never leaves) or an unissued / foreign / reused number is a forgery: fail closed.
+      const fits=x=>{
+        if(!safeKey(x)||!known(x))return false;
+        if(!c||owned.has(x))return true;
+        const t=parseLoot(x);
+        return !!t&&t.number<=c.seq&&!numbers.has(t.number)&&(t.version===3||t.kind===c.job);
+      };
+      for(const [x,r] of Object.entries(e.ranks)) check(fits(x)&&enhanceSlot(x)&&Number.isInteger(r)&&r>=1&&r<=ENHANCE.maxRank);
+      check(e.locks.every(fits));
+    }
+  }catch{throw Error('invalid-enhance')}
+}
+/**
+ * Read view of one character (state already decoded): only ranks/locks of items it owns now count; stale ones
+ * (sold by an older client) are reported, never applied. Absent entry = {present:false,rev:0,stones:0,ranks:{},locks:[]}.
+ */
+export function enhanceView(state,c){
+  const entries=enhanceEntries(state.hero);
+  const e=entries&&Object.hasOwn(entries,c.characterId)?entries[c.characterId]:null;
+  if(!e)return freeze({present:false,rev:0,stones:0,ranks:freeze({}),locks:freeze([]),stale:0});
+  const owned=new Set([...c.bag,...c.storage]);
+  const ranks=Object.fromEntries(Object.entries(e.ranks).filter(([x])=>owned.has(x)));
+  const locks=e.locks.filter(x=>owned.has(x));
+  const stale=Object.keys(e.ranks).length-Object.keys(ranks).length+e.locks.length-locks.length;
+  return freeze({present:true,rev:e.rev,stones:e.stones,ranks:freeze(ranks),locks:freeze(locks),stale});
+}
+/** Rank 0..3 of an owned id in a view (0 when absent). */
+export const rankOf=(view,id)=>view&&Object.hasOwn(view.ranks,id)?view.ranks[id]:0;
+/** {damage,hp} added by the worn ranked items (rank 0 everywhere = exactly {damage:0,hp:0}). */
+export function enhanceBonus(worn,ranks,catalog){
+  let damage=0,hp=0;
+  if(!ranks)return {damage,hp};
+  for(const id of worn){
+    const r=Object.hasOwn(ranks,id)?ranks[id]:0;
+    if(!r)continue;
+    const slot=enhanceSlot(id);
+    if(slot==='weapon')damage+=weaponBonus(catalog.stats[baseOf(id)].damage,r);
+    else if(slot)hp+=r*ENHANCE.armorHp;
+  }
+  return {damage,hp:Math.min(ENHANCE.armorCap,hp)};
+}
+/** Drops deleted characters' entries and ranks/locks of items no longer owned (rev+1). Untouched when nothing is stale. */
+function pruneEnhance(hero,roster){
+  const entries=enhanceEntries(hero);
+  if(!entries)return false;
+  let changed=false;
+  const kept={};
+  for(const [id,e] of Object.entries(entries)){
+    const c=roster.characters.find(c=>c.characterId===id);
+    if(!c){changed=true;continue}
+    const owned=new Set([...c.bag,...c.storage]);
+    const ranks=Object.fromEntries(Object.entries(e.ranks).filter(([x])=>owned.has(x))), locks=e.locks.filter(x=>owned.has(x));
+    const stale=Object.keys(ranks).length!==Object.keys(e.ranks).length||locks.length!==e.locks.length;
+    if(stale&&e.rev<INT_MAX){changed=true;kept[id]={rev:e.rev+1,stones:e.stones,ranks,locks}}
+    else kept[id]=e;
+  }
+  if(!changed)return false;
+  if(Object.keys(kept).length)hero[ENH_KEY]={version:1,characters:kept};
+  else delete hero[ENH_KEY];
+  return true;
+}
+/**
+ * Hunt launch payload for RiftForestEnhance (Unity), from the saved state when the hunt is entered:
+ * '' = no entry (exact baseline); '{"version":1,"ranks":"id:r,...","locks":"id,..."}' with only owned items, ranks of
+ * enhanceable slots, both sorted by id (ordinal); '{}' when anything does not check out (Unity rejects the load).
+ */
+export function enhanceLaunch(state,c){
+  try{
+    check(object(state)&&object(state.hero)&&object(state.roster)&&Array.isArray(state.roster.characters));
+    check(object(c)&&state.roster.characters.includes(c));
+    validateEnhance(state);
+    const v=enhanceView(state,c);
+    if(!v.present)return '';
+    const order=(a,b)=>a<b?-1:a>b?1:0;
+    const ranks=Object.keys(v.ranks).sort(order).map(x=>x+':'+v.ranks[x]).join(',');
+    return JSON.stringify({version:1,ranks,locks:[...v.locks].sort(order).join(',')});
   }catch{return '{}'}
 }
 export function snapshot(state,id){
@@ -959,6 +1087,12 @@ export function merge(doc,base,next,guard) {
   if(nodes && next.characters.some(n=>Object.hasOwn(nodes,n.characterId)&&!live.roster.characters.some(c=>c.characterId===n.characterId)))
     throw Error('node-orphan');
   if(deleted)pruneNodes(updated,next);
+  // 0.1.31 enhancement (reader): an orphan entry is never inherited by a new character; deleted characters' entries
+  // and ranks/locks of items no longer owned are dropped on this explicit write. Never creates a rank or lock.
+  const enh=enhanceEntries(updated);
+  if(enh&&next.characters.some(n=>Object.hasOwn(enh,n.characterId)&&!live.roster.characters.some(c=>c.characterId===n.characterId)))
+    throw Error('enhance-orphan');
+  pruneEnhance(updated,next);
   return envelope(doc,live,updated);
 }
 function prune(entries,roster){

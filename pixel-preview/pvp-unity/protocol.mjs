@@ -1,5 +1,5 @@
 export const chargeProgress=ms=>Math.max(0,Math.min(1,(ms-120)/380))
-export const protocol='night-rift-charge-v3'
+export const protocol='night-rift-charge-v4'
 export const pins=Object.freeze({origin:'https://night-rift-pvp-alpha.dbgustkd9425.workers.dev',url:'wss://night-rift-pvp-alpha.dbgustkd9425.workers.dev/ws'})
 
 export function endpoint({origin,url}=pins,page){
@@ -47,12 +47,18 @@ export function handoff(hash){
  if(selection(kind,loadout))return {kind,mask:Number(m[2]),loadout}
 }
 
-export const charges=id=>id==='rift_cleave'||id==='star_fall'
+// v4 holds: sword 'range' scales dash travel; gun 'shot' only aims a fixed ray. Roll never holds.
+export const chargeKind=id=>id==='rift_cleave'||id==='star_fall'?'range':
+  id==='break_shot'||id==='rapid_fire'||id==='pierce_shot'?'shot':null
+export const charges=id=>chargeKind(id)!==null
 function visuals(c){
  const h=c.charge
- if(h!==null&&(!exact(h,'slot','ms','x','y')||!integer(h.slot,4,1)||!charges(c.loadout[h.slot-1])||
-   !integer(h.ms,500)||!range(h.x,701,19)||!range(h.y,431,19)||c.cd[h.slot-1]||
-   c.mobility||c.lock||c.guard||c.wind||c.riposte||c.effect))return false
+ if(h!==null&&(!exact(h,'slot','ms','x','y','kind','angle',...(h?.kind==='shot'?['fromX','fromY']:[]))||!integer(h.slot,4,1)||!charges(c.loadout[h.slot-1])||
+   h.kind!==chargeKind(c.loadout[h.slot-1])||!integer(h.ms,500)||!heading(h.angle)||
+   (h.kind==='range'?!range(h.x,701,19)||!range(h.y,431,19):!range(h.x,720)||!range(h.y,450)||
+     !range(h.fromX,701,19)||!range(h.fromY,431,19))||c.cd[h.slot-1]||
+   (c.mobility&&c.loadout[h.slot-1]!=='rapid_fire'&&c.loadout[h.slot-1]!=='pierce_shot')||
+   c.lock||c.guard||c.wind||c.riposte||c.effect))return false
  return Array.isArray(c.fx)&&c.fx.length<=16&&c.fx.every((e,i)=>
    exact(e,'n','age','id','type','angle','x','y')&&integer(e.n,Number.MAX_SAFE_INTEGER,1)&&
    (!i||e.n>c.fx[i-1].n&&e.age<=c.fx[i-1].age)&&integer(e.age,599)&&heading(e.angle)&&

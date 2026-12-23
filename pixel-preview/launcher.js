@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig} from './forest.js?v=cache035-unity-pvp';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig} from './forest.js?v=cache037-skills022';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -11,7 +11,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.21-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.22-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -195,11 +195,13 @@ function forestSkills(c){
     return '<p class="rarity"><b>['+(SKILL_KEYS[layout.indexOf(String(s.slot))]||'미배치')+'] '+esc(s.nameKo)+'</b> · Lv.'+s.level+' '+(open?'사용 가능':'잠김')+
       ' · 쿨다운 '+num(cd)+'초'+(cdr?' (기본 '+num(s.cooldown)+'초, -'+cdr+'%)':'')+' · '+hits+'<br>'+esc(s.descKo)+'</p>';
   }).join('');
-  return '<b>스킬 · '+(kind==='gun'?'총':'대검')+' (장착 무기 기준 · 레벨 '+level+')</b>'+
+  return '<b>스킬 · '+(kind==='gun'?'총':'대검')+' · 사냥(PvE) (장착 무기 기준 · 레벨 '+level+')</b>'+
     '<p class="rarity">공격 스킬은 레벨 1·3·5, 방어 스킬은 레벨 1에 습득 · 휴대폰은 왼쪽 아래 큰 4번 버튼과 그 위·오른쪽 스킬 버튼, PC는 Q R F G 또는 1 2 3 4 · 균열참·낙성격은 짧게 눌러 가까이, 0.5초 이상 눌러 최대 거리까지 충전합니다. 놓는 순간 이동 방향으로, 정지 중에는 바라보는 방향으로 발동합니다 · '+
+    '이탈사격·속사·관통격은 누르는 동안 고정 조준선으로 방향만 맞추고 놓을 때 발사합니다 (충전·위력 증가 없음, 오래 눌러도 자동 발사 없음) · '+
     '안전지대에서는 사용 불가 · 시전 중과 끝난 뒤 0.35초는 기본 공격과 다른 스킬이 멈춤</p>'+rows+
     '<p class="rarity">피해 = (무기 피해 + 공격) × 배율 · 흡혈·처치 보상은 기본 공격과 같음 · 특수/스킬 쿨다운 옵션은 특수 공격과 스킬 모두에 같은 비율로 적용 · '+
-    '청록 막대(자동 특수 충전)는 기존 특수 공격 전용이며 스킬은 충전을 쓰지 않습니다 · 무기 종류를 바꾸면 그 무기의 스킬로 바뀌고 쿨다운은 이어집니다</p>';
+    '청록 막대(자동 특수 충전)는 기존 특수 공격 전용이며 스킬은 충전을 쓰지 않습니다 · 무기 종류를 바꾸면 그 무기의 스킬로 바뀌고 쿨다운은 이어집니다</p>'+
+    '<p class="rarity">위 범위·인원·피해는 사냥(PvE) 기준입니다 · 1대1 연습(PvP)은 서버의 정규화된 연습 수치로 판정하므로 같지 않습니다</p>';
 }
 
 let draft, mode, weaponTab, physical, expected, saving=false;
@@ -211,7 +213,8 @@ function presetMenu(c){
   return '<h2>스킬 배치 · Lv.'+c.level+'</h2>'+
     '<div class="pair">'+tab('pve','PvE 사냥',mode==='pve')+tab('pvp','PvP 연습',mode==='pvp')+
     tab('Sword','대검',weaponTab==='Sword')+tab('Gun','총',weaponTab==='Gun')+'</div>'+
-    (mode==='pvp'?'<strong>1대1 연습용 기본 스킬 4종 · 레벨 제한 없음<br>저장한 배치가 소셜 › 1대1 연습에 적용됩니다</strong>':
+    (mode==='pvp'?'<strong>1대1 연습용 기본 스킬 4종 · 레벨 제한 없음<br>저장한 배치가 소셜 › 1대1 연습에 적용됩니다</strong>'+
+      '<span>연습 대전은 서버의 정규화된 수치로 판정하며, 아래 설명의 사냥(PvE) 범위·인원·피해와 같지 않습니다. 균열참·낙성격은 누르는 동안 충전, 총 공격 스킬은 누르는 동안 고정 조준선(충전 없음) 후 놓을 때 발사합니다.</span>':
     '<span>이동 중에는 이동 방향, 멈추면 바라보는 방향으로 사용합니다. 기본 배치의 잠긴 스킬은 편집 시 빈칸이 됩니다.</span>')+
     '<div class="pair slots">'+[...layout].map((d,i)=>{
       const a=list[d-1];
@@ -221,7 +224,7 @@ function presetMenu(c){
     button('set0','빈칸으로 두기')+list.map(a=>{
       const locked=mode==='pve'&&a.level>c.level;
       return '<button class="ability" id="set'+a.slot+'" '+(locked?'disabled':'')+'>'+a.nameKo+' · '+
-        (mode==='pvp'?'기본':('Lv.'+a.level+(locked?' 잠김':' 습득')))+'<small>'+esc(a.descKo)+'</small></button>';
+        (mode==='pvp'?'기본':('Lv.'+a.level+(locked?' 잠김':' 습득')))+'<small>'+(mode==='pvp'?'사냥 기준 설명 · ':'')+esc(a.descKo)+'</small></button>';
     }).join('')+button('defaults','이 탭 기본 배치로 되돌리기')+
     '<span>저장해야 모든 탭의 변경이 반영됩니다.</span>'+button('saveSkills','배치 저장',true);
 }

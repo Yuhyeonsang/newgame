@@ -1,5 +1,5 @@
-export const VERSION = '0.1.21-goblin';
-export const BRIDGE = '031-goblin';
+export const VERSION = '0.1.22-goblin';
+export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
 // so the old fixed options read as 고정 고급/고정 희귀 and never collide with a rolled 희귀.
@@ -76,9 +76,9 @@ export const KEYS = 'acdhlm';
 const skill=(id,nameKo,kind,slot,level,cooldown,duration,events,mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo)=>
   freeze({id,nameKo,kind,slot,level,cooldown,duration,events:freeze(events),mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo});
 export const SKILLS = freeze([
-  skill('rift_cleave','균열참','greatsword',1,1,5,0.38,[0.21],1.5,3,0.95,2.6,0.08,0.2,0,0,'attack','','0.12초까지 1.3m, 0.5초 충전 시 2.6m · 놓을 때 이동 방향 또는 바라보는 방향으로 돌진하며 지나간 길의 적 최대 3명을 벤다'),
-  skill('star_fall','낙성격','greatsword',2,3,10,0.78,[0.52],2.2,6,1.9,4,0.18,0.52,0,0,'attack','','0.12초까지 2m, 0.5초 충전 시 4m · 놓을 때 이동 방향 또는 바라보는 방향으로 도약 후 착지 지점 반경 1.9m 적 최대 6명을 내려친다'),
-  skill('whirl_cut','회류참','greatsword',3,5,12,1.2,[0.25,0.6,0.95],0.8,4,0,0,0,0,0.65,0,'attack','','65% 속도로 움직이며 주변을 세 번 베어 매번 최대 4명을 타격'),
+  skill('rift_cleave','균열참','greatsword',1,1,5,0.38,[0.21],1.5,4,1.15,2.6,0.08,0.2,0,0,'attack','','0.12초까지 1.3m, 0.5초 충전 시 2.6m · 놓을 때 이동 방향 또는 바라보는 방향으로 돌진하며 지나간 길에서 1.15m 안의 적 최대 4명을 벤다'),
+  skill('star_fall','낙성격','greatsword',2,3,10,0.78,[0.52],2.2,6,2.2,4,0.18,0.52,0,0,'attack','','0.12초까지 2m, 0.5초 충전 시 4m · 놓을 때 이동 방향 또는 바라보는 방향으로 도약 후 착지 지점 반경 2.2m 적 최대 6명을 내려친다'),
+  skill('whirl_cut','회류참','greatsword',3,5,12,1.2,[0.25,0.6,0.95],0.8,5,2.1,0,0,0,0.65,0,'attack','','65% 속도로 움직이며 반경 2.1m를 세 번 베어 매번 최대 5명을 타격'),
   skill('break_shot','이탈사격','gun',1,1,8,0.48,[0.25,0.35],0.65,1,0,-2.2,0.05,0.22,0,30,'attack','gun_move','바라보는 반대쪽으로 2.2m 물러나며 앞으로 탄 2발 (각 1명 명중)'),
   skill('rapid_fire','속사','gun',2,3,6,0.65,[0.1,0.22,0.34,0.46],0.8,2,0,0,0,0,0,34,'attack','','바라보는 방향으로 빠르게 4발 연사 (각 2명 관통)'),
   skill('pierce_shot','관통격','gun',3,5,9,0.58,[0.27],2.2,5,0,0,0,0,0,40,'attack','','바라보는 방향으로 강한 탄 1발, 사거리 끝까지 5명 관통'),

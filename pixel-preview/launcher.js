@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig} from './forest.js?v=cache037-skills022';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig} from './forest.js?v=cache038-lootreaders023';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -11,7 +11,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.22-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.23-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -39,12 +39,17 @@ const num=v=>String(Number(Number(v).toFixed(3)));
 const effRows=[['attack','공격(피해+공격력)'],['rate','초당 기본 공격'],['interval','기본 공격 간격(초)',true],['special','특수 쿨다운(초)',true],
   ['cdr','특수/스킬 쿨다운 감소%'],['charge','충전/공격'],
   ['leech','흡혈%'],['hp','최대 체력'],['def','방어'],['speed','이동 속도%'],['range','사거리'],['knock','넉백']];
+// When either side's weapon is v2: 'special' is the actual auto special cooldown (v1 includes c, v2 ignores c) and
+// 'cdr' is the manual skill cooldown only. Pure v1/static comparisons keep the published labels.
+const effLabelsV2={special:'자동 특수 쿨다운(초, 실제)',cdr:'스킬 쿨타임 감소%(수동 스킬만)'};
 function compareRows(c,item){
   if(!catalog)return '';
   const slot=slotOf(item);
   const a=loadout(c,c.equipped,catalog),b=loadout(c,c.equipped.filter(id=>slotOf(id)!==slot).concat(item),catalog);
   if(!a||!b)return '';
-  return effRows.map(([key,label,lower])=>{
+  const v2=c.equipped.concat(item).some(id=>slotOf(id)==='weapon'&&info(id)?.version===2);
+  return effRows.map(([key,label0,lower])=>{
+    const label=v2&&effLabelsV2[key]||label0;
     const x=a[key],y=b[key];
     if(!x&&!y)return '';
     const d=Number((y-x).toFixed(3));
@@ -72,14 +77,18 @@ function optionSummary(item,current){
   return `<section class="rolls" aria-label="선택 무기 옵션" aria-live="polite">
     <div>같은 등급 내 수치 평가${comparison?'<span>장착 대비</span>':''}</div>
     ${rows.map(r=>`<div class="roll" data-key="${r.key}" data-rank="${r.rank??'lost'}">
-      <span>${r.key==='a'?'공격 간격':r.label}</span><b>${r.value}</b>
+      <span>${optLabel(r)}</span><b>${r.value}</b>
       <span class="tier">${r.lost?'제외':tierText[r.rank]}</span>
-      ${comparison?`<span class="roll-delta">${r.delta}</span>`:''}</div>`).join('')}
+      ${comparison?`<span class="roll-delta">${r.delta}</span>`:''}</div>`).join('')}${comparison&&mixedVersions(item,current)?
+    '<div>v1/v2 비교 · 쿨타임 차이는 스킬 쿨타임 기준입니다. v2 옵션은 자동 특수에 적용되지 않으며, 자동 특수 쿨다운의 실제 변화는 아래 전체 능력치 표에 있습니다.</div>':''}
   </section>`;
 }
+// Only for one v1 and one v2 weapon: legacy v1/v1 comparisons render exactly as 0.1.22.
+const mixedVersions=(a,b)=>(info(a)?.version===2)!==(info(b)?.version===2);
 // Compact list: the item's own rolled options only (no equipped deltas, no absent/lost rows).
 // Fixed-option statics show their existing label; plain base items show no option line.
-const optLabel=r=>r.key==='a'?'공격 간격':r.label;
+// v1 keeps the published '공격 간격' shortening; v2 rows show their own label (기본 공격 간격 / 스킬 쿨타임 / 자동 특수 충전).
+const optLabel=r=>r.version===2?r.label:r.key==='a'?'공격 간격':r.label;
 function ownOptions(id){
   if(isInstance(id))return rolledOptions(id).filter(r=>!r.lost&&r.raw!==null).map(r=>
     '<span class="opt" data-key="'+r.key+'" data-rank="'+r.rank+'"><span class="opt-k">'+esc(optLabel(r))+'</span> <b>'+esc(r.value)+'</b>'+
@@ -199,7 +208,8 @@ function forestSkills(c){
     '<p class="rarity">공격 스킬은 레벨 1·3·5, 방어 스킬은 레벨 1에 습득 · 휴대폰은 왼쪽 아래 큰 4번 버튼과 그 위·오른쪽 스킬 버튼, PC는 Q R F G 또는 1 2 3 4 · 균열참·낙성격은 짧게 눌러 가까이, 0.5초 이상 눌러 최대 거리까지 충전합니다. 놓는 순간 이동 방향으로, 정지 중에는 바라보는 방향으로 발동합니다 · '+
     '이탈사격·속사·관통격은 누르는 동안 고정 조준선으로 방향만 맞추고 놓을 때 발사합니다 (충전·위력 증가 없음, 오래 눌러도 자동 발사 없음) · '+
     '안전지대에서는 사용 불가 · 시전 중과 끝난 뒤 0.35초는 기본 공격과 다른 스킬이 멈춤</p>'+rows+
-    '<p class="rarity">피해 = (무기 피해 + 공격) × 배율 · 흡혈·처치 보상은 기본 공격과 같음 · 특수/스킬 쿨다운 옵션은 특수 공격과 스킬 모두에 같은 비율로 적용 · '+
+    '<p class="rarity">피해 = (무기 피해 + 공격) × 배율 · 흡혈·처치 보상은 기본 공격과 같음 · '+(weapon&&info(weapon)?.version===2?
+      '스킬 쿨타임 옵션(v2 무기)은 스킬에만 적용되고 자동 특수 쿨다운에는 적용되지 않음 · ':'특수/스킬 쿨다운 옵션은 특수 공격과 스킬 모두에 같은 비율로 적용 · ')+
     '청록 막대(자동 특수 충전)는 기존 특수 공격 전용이며 스킬은 충전을 쓰지 않습니다 · 무기 종류를 바꾸면 그 무기의 스킬로 바뀌고 쿨다운은 이어집니다</p>'+
     '<p class="rarity">위 범위·인원·피해는 사냥(PvE) 기준입니다 · 1대1 연습(PvP)은 서버의 정규화된 연습 수치로 판정하므로 같지 않습니다</p>';
 }
@@ -258,6 +268,9 @@ async function editSkills(s,id){
 }
 
 const invalidPresets='스킬 배치 형식이나 버전을 확인할 수 없어 저장을 중단했습니다. 기존 기록은 유지됩니다.';
+// A newer-version weapon in the save: nothing is written; the stored record stays as it is.
+const updateRequired='업데이트 필요 · 이 기록에 새 버전 장비가 있어 이 화면에서 열거나 저장할 수 없습니다. 기존 기록은 그대로 유지됩니다. 새로고침해 최신 버전을 받아 주세요.';
+const known2=e=>e?.message==='invalid-presets'?invalidPresets:e?.message==='update-required'?updateRequired:'';
 function status(){
   const s=session;
   $('retry').hidden=!s?.error;
@@ -431,7 +444,7 @@ async function open(uid){
     s.roster=structuredClone(s.base.roster);
     render(selected(s)?'lobby':'create');
   }catch(e){
-    if(session===s){s.error=e.message==='invalid-presets'?invalidPresets:'불러오기 실패 · 연결과 저장 데이터를 확인하세요.';status()}
+    if(session===s){s.error=known2(e)||'불러오기 실패 · 연결과 저장 데이터를 확인하세요.';status()}
   }
 }
 
@@ -458,9 +471,9 @@ async function commit(s,roster,guard,preset){
     s.saved=true;s.error='';
     return true;
   }catch(e){
-    if(active(s))s.error=e.message==='invalid-presets'?invalidPresets:e.message==='conflict'?'다른 창의 기록과 충돌 · 저장 중단. 새로고침하면 이 창의 변경이 사라집니다.':
+    if(active(s))s.error=known2(e)||(e.message==='conflict'?'다른 창의 기록과 충돌 · 저장 중단. 새로고침하면 이 창의 변경이 사라집니다.':
       e.message==='duplicate'?'이 계정에 같은 이름이 생겼습니다 · 다른 이름을 입력하세요.':
-      '저장 실패 · 창을 닫지 말고 연결 확인 후 다시 시도하세요.';
+      '저장 실패 · 창을 닫지 말고 연결 확인 후 다시 시도하세요.');
     return false;
   }
 }
@@ -530,15 +543,17 @@ function attach(mode,title,src){
   // PvP only: the user's lobby click is the entry gesture; hand focus to the duel frame (hunt.html re-checks).
   if(mode==='pvp')try{frame.focus()}catch{}
 }
+// Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
+const BUILD_KEY='cache038-lootreaders023';
 function enter(){
   frozen=snapshot(session.base,selected(session).characterId);
-  attach('pve','고블린 숲','./hunt.html?v='+BRIDGE);
+  attach('pve','고블린 숲','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY);
 }
 // Same Unity scene/loader as the hunt, explicit pvp mode. Nothing of the save is handed over beyond `config`.
 function enterPvp(config){
   frozen=undefined;
   pvpConfig=config;
-  attach('pvp','1대1 연습','./hunt.html?v='+BRIDGE+'&mode=pvp');
+  attach('pvp','1대1 연습','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY+'&mode=pvp');
 }
 async function home(){
   const s=session;
@@ -713,7 +728,7 @@ $('panel').onclick=async e=>{
       s.base=latest;
       enter();
     }catch(e){
-      if(active(s)){s.error=e.message==='invalid-presets'?invalidPresets:'최신 저장 기록을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.';status()}
+      if(active(s)){s.error=known2(e)||'최신 저장 기록을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.';status()}
     }finally{target.disabled=false}
     return;
   }

@@ -1,4 +1,4 @@
-export const VERSION = '0.1.22-goblin';
+export const VERSION = '0.1.23-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -176,16 +176,131 @@ export function parseToken(text){
   if(parsed.size<4096) parsed.set(text,t);
   return t;
 }
-export const isInstance = id => parseToken(id)!==null;
+// ---- Loot v2 reader (mirrors Assets/Scripts/Goblin/GfLootV2.cs; pure-reference/loot-v2.mjs) -------------
+// Separate metadata: the v1 LOOT table above, parseToken and validMask stay exactly as published.
+// `@2.<base36 number>.<s|g><grade>.<lines>`: grade = line count, lines sorted by key then value, at most two
+// lines per key, every line inside its grade band, exact reformat, <= 40 chars. Issuance stays v1 (issue:false).
+// Instance numbers are one space (1..MAX_NUMBER) across both versions.
+const V2_EDGES = freeze({a:freeze([3,6,9,12,15]),c:freeze([3,6,10,14,18]),d:freeze([30,46,61,81,101]),
+  gun:freeze([20,30,40,50,61]),h:freeze([1,4,7,10,13]),l:freeze([4,7,10,13,16]),m:freeze([4,8,13,19,26])});
+export const LOOT_V2 = freeze({version:2, issue:false, maxLength:40, maxPerKey:2, edges:V2_EDGES});
+/** v2 option names (same meaning as the Unity HUD). v1 keeps LOOT.affixes nameKo exactly as published.
+ * a: basic attack interval (-%); c: manual skill cooldown only (v2 auto special ignores c); m: auto special charge per hit. */
+export const V2_LABELS = freeze({a:'기본 공격 간격',c:'스킬 쿨타임',m:'자동 특수 충전'});
+/** Inclusive [lo,hi] raw band of a v2 key for a weapon kind and grade 1..4. */
+export function bandV2(kind,grade,key){
+  const e=V2_EDGES[key==='d' && kind==='gun'?'gun':key];
+  return [e[grade-1],e[grade]-1];
+}
+const validV2=(number,kind,grade)=>Number.isInteger(number) && number>=1 && number<=MAX_NUMBER &&
+  (kind==='greatsword'||kind==='gun') && Number.isInteger(grade) && grade>=1 && grade<=4;
+const orderV2=(x,y)=>KEYS.indexOf(x.key)-KEYS.indexOf(y.key)||x.raw-y.raw;
+/** Canonical v2 spelling of {number,kind,grade,lines}, or null when anything is illegal. */
+export function formatV2(t){
+  if(!t || !validV2(t.number,t.kind,t.grade) || !Array.isArray(t.lines) || t.lines.length!==t.grade) return null;
+  let s='@2.'+t.number.toString(36)+'.'+(t.kind==='gun'?'g':'s')+t.grade+'.';
+  const lines=[...t.lines].sort(orderV2);
+  for(const [i,{key,raw}] of lines.entries()){
+    if(typeof key!=='string'||key.length!==1||!KEYS.includes(key)||lines[i-2]?.key===key) return null;
+    const [lo,hi]=bandV2(t.kind,t.grade,key);
+    if(!Number.isInteger(raw)||raw<lo||raw>hi) return null;
+    s+=key+raw;
+  }
+  return s.length<=LOOT_V2.maxLength?s:null;
+}
+const V2_SYNTAX=/^@2\.([1-9a-z][0-9a-z]{0,5})\.([sg])([1-4])\.((?:[acdhlm][1-9][0-9]{0,2})+)$/;
+const sumsOf=lines=>{ const s={a:0,c:0,d:0,h:0,l:0,m:0}; for(const {key,raw} of lines) s[key]+=raw; return freeze(s); };
+const looted=new Map();
+/**
+ * Strict parse of a rolled instance of either version. Frozen {version,number,kind,grade,lines,sums[,token]}
+ * (token = the exact v1 parseToken record for version 1), or null. sums are per-key raw totals (0 when absent).
+ */
+export function parseLoot(text){
+  if(typeof text!=='string' || text.length>40 || text[0]!=='@') return null;
+  if(looted.has(text)) return looted.get(text);
+  let r=null;
+  const m=V2_SYNTAX.exec(text);
+  if(m){
+    const lines=Array.from(m[4].matchAll(/([acdhlm])([0-9]+)/g),([,key,v])=>freeze({key,raw:Number(v)}));
+    const t={version:2,number:parseInt(m[1],36),kind:m[2]==='s'?'greatsword':'gun',grade:Number(m[3]),lines:freeze(lines)};
+    if(formatV2(t)===text) r=freeze({...t,sums:sumsOf(lines)});
+  } else {
+    const t=parseToken(text);
+    if(t){
+      const lines=freeze([...KEYS].filter(k=>t.values[k]!==undefined).map(key=>freeze({key,raw:t.values[key]})));
+      r=freeze({version:1,number:t.number,kind:t.kind,grade:t.grade,lines,sums:sumsOf(lines),token:t});
+    }
+  }
+  if(looted.size<4096) looted.set(text,r);
+  return r;
+}
+/** v2-only parse (null for v1 and for anything illegal). */
+export const parseV2 = text => { const r=parseLoot(text); return r?.version===2?r:null; };
+/** True when every id parses and no instance number repeats, across both versions. */
+export function uniqueNumbers(ids){
+  const seen=new Set();
+  for(const id of ids){
+    const t=parseLoot(id);
+    if(!t||seen.has(t.number)) return false;
+    seen.add(t.number);
+  }
+  return true;
+}
+/**
+ * A syntactically well-formed token of a newer table (version >= 3): `@<ver>.<base36>.<field>.<rest>`.
+ * v1 tokens have two dots and v2 is version 2, so a legal or malformed v1/v2 token is never "newer".
+ */
+export const newerToken = id => typeof id==='string' && id.length<=40 &&
+  /^@(?:[3-9]|[1-9][0-9]{1,2})\.[1-9a-z][0-9a-z]{0,5}\.[0-9a-z]+\.[0-9a-z.]*[0-9a-z]$/.test(id);
+// Unbiased uniform pick: drop the incomplete top uint bucket.
+function pickV2(next,n){
+  const limit=4294967296-4294967296%n;
+  let r;
+  do r=next(); while(r>=limit);
+  return r%n;
+}
+/** v2 lines for an issued number from a uint stream. For tests and the future issuance path only. */
+export function generateV2(next,kind,grade,number){
+  if(!validV2(number,kind,grade)) return null;
+  let pool=KEYS;
+  const lines=[];
+  for(let i=0;i<grade;i++){
+    const key=pool[pickV2(next,pool.length)];
+    if(lines.some(x=>x.key===key)) pool=pool.replace(key,'');
+    const [lo,hi]=bandV2(kind,grade,key);
+    lines.push({key,raw:lo+pickV2(next,hi-lo+1)});
+  }
+  return {version:2,number,kind,grade,lines:lines.sort(orderV2)};
+}
+/** v2 roll on the original stream (same drop and grade draws as roll()). Not called by the game while issue is false. */
+export function rollV2(characterId,n,kind,number){
+  const next=stream(characterId,n);
+  if(next()%1000000>=LOOT.dropPpm) return null;
+  let g=next()%10000;
+  const grade=LOOT.grades.find(x=>(g-=x.weight)<0).grade;
+  const t=generateV2(next,kind,grade,number);
+  return t && formatV2(t);
+}
+/** Gate model of the reference: caller counts lootCd down in tenths of active combat before each kill. */
+export function killV2(characterId,kind,{rolls,seq,lootCd}){
+  if(lootCd>0||rolls>=INT_MAX||!validV2(seq+1,kind,1)) return {rolls,seq,lootCd,token:null};
+  const token=rollV2(characterId,rolls+1,kind,seq+1);
+  return {rolls:rolls+1,seq:seq+(token?1:0),lootCd:token?LOOT.gateTenths:0,token};
+}
+
+export const isInstance = id => parseLoot(id)!==null;
 const kindName = kind => kind==='gun'?'총':'대검';
 /** Static item or rolled instance description, or undefined. */
 export function info(id){
   if(typeof id!=='string') return undefined;
   if(Object.hasOwn(items,id)) return items[id];
-  const t=parseToken(id);
-  if(!t) return undefined;
-  return {id,name:LOOT.grades[t.grade-1].nameKo+' '+kindName(t.kind)+' #'+base36(t.number),slot:'weapon',
+  const r=parseLoot(id);
+  if(!r) return undefined;
+  const t=r.version===1?r.token:r;
+  const it={id,name:LOOT.grades[t.grade-1].nameKo+' '+kindName(t.kind)+' #'+base36(t.number),slot:'weapon',
     base:STARTER[t.kind],rarity:'g'+t.grade,grade:t.grade,number:t.number,kind:t.kind,token:t};
+  if(r.version===2) it.version=2;
+  return it;
 }
 export const known = id => info(id)!==undefined;
 /** Weapon job of an id: rolled kind, or the base weapon of a static item. */
@@ -194,7 +309,7 @@ export const slotOf = id => info(id)?.slot;
 export const baseOf = id => info(id)?.base;
 export const nameOf = id => info(id)?.name ?? '';
 export const gradeName = id => RARITY[info(id)?.rarity] ?? '';
-export const saleValue = id => { const t=parseToken(id); return t?LOOT.grades[t.grade-1].sale:0; };
+export const saleValue = id => { const t=parseLoot(id); return t?LOOT.grades[t.grade-1].sale:0; };
 function displayValue(key,raw,delta=false){
   const v=key==='a'||key==='c'?-raw:raw;
   const n=Math.abs(v);
@@ -202,25 +317,37 @@ function displayValue(key,raw,delta=false){
   return sign+(key==='d'?(n/100).toFixed(2):key==='h'?String(n):key==='l'?(n/10).toFixed(1)+'%':n+'%');
 }
 
+/**
+ * One row per rolled line (v1: one per key, exactly as 0.1.22; v2: a key may repeat, each line ranked in its
+ * own band). With a different rolled `equipped`, the summed per-key delta appears once, on the key's first row
+ * (repeated rows carry '' so they render blank); keys only on the equipped item give a `lost` row.
+ */
 export function rolledOptions(id,equipped){
-  const t=parseToken(id);
+  const t=parseLoot(id);
   if(!t) return [];
-  const prev=id===equipped?null:parseToken(equipped);
+  const prev=id===equipped?null:parseLoot(equipped);
   const rows=[];
+  // v2 rows carry version:2 and the v2 label; v1 rows are byte-identical to 0.1.22 (no extra field).
+  const named=(r,v)=>v===2?{...r,label:V2_LABELS[r.key]??r.label,version:2}:r;
   for(const {key,nameKo:label} of LOOT.affixes){
-    const raw=t.values[key], old=prev?.values[key];
-    if(raw===undefined && old===undefined) continue;
-    const change=(raw??0)-(old??0);
-    const delta=prev?displayValue(key,change,true):null;
-    if(raw===undefined){
-      rows.push({key,label,raw:null,value:'없음',rank:null,delta,lost:true});
+    const lines=t.lines.filter(x=>x.key===key), had=!!prev?.lines.some(x=>x.key===key);
+    if(!lines.length && !had) continue;
+    const delta=prev?displayValue(key,t.sums[key]-prev.sums[key],true):null;
+    if(!lines.length){
+      // Lost row: the line belongs to the equipped item, so it is named by the equipped item's version.
+      rows.push(named({key,label,raw:null,value:'없음',rank:null,delta,lost:true},prev.version));
       continue;
     }
-    let [min,max]=bounds(key,t.kind,t.grade);
-    if(key==='c') min=Math.max(min,t.values.a);
-    const span=max-min, score=3*(raw-min);
-    const rank=!span?'neutral':score<span?'low':score<2*span?'mid':'high';
-    rows.push({key,label,raw,value:displayValue(key,raw),min,max,rank,delta});
+    lines.forEach(({raw},i)=>{
+      let min,max;
+      if(t.version===1){
+        [min,max]=bounds(key,t.kind,t.grade);
+        if(key==='c') min=Math.max(min,t.token.values.a);
+      } else [min,max]=bandV2(t.kind,t.grade,key);
+      const span=max-min, score=3*(raw-min);
+      const rank=!span?'neutral':score<span?'low':score<2*span?'mid':'high';
+      rows.push(named({key,label,raw,value:displayValue(key,raw),min,max,rank,delta:i===0?delta:prev?'':null},t.version));
+    });
   }
   return rows;
 }
@@ -293,10 +420,10 @@ export function profile(p, current=p) {
   check(new Set(worn).size===worn.length);
   check(Object.keys(p).every(k=>Object.hasOwn(result,k)));
   check(!result.storage.some(id=>result.bag.includes(id)));
-  // Instances: own job only, numbers issued (<= seq) and never shared.
+  // Instances (either version): own job only, numbers issued (<= seq) and never shared across versions.
   const numbers=new Set();
   for (const id of [...result.bag,...result.storage]) {
-    const t=parseToken(id);
+    const t=parseLoot(id);
     if(!t) continue;
     check(t.kind===result.job && t.number<=result.seq && !numbers.has(t.number));
     numbers.add(t.number);
@@ -363,7 +490,7 @@ export function bridgeAccepts(current,next){
   if(next.seq<current.seq||next.rolls<current.rolls||next.gold<current.gold)return false;
   if(next.gold-current.gold<owed)return false;
   const added=[...after].filter(id=>!before.has(id)&&isInstance(id));
-  for(const id of added){ const t=parseToken(id); if(t.number<=current.seq||t.number>next.seq)return false; }
+  for(const id of added){ const t=parseLoot(id); if(t.number<=current.seq||t.number>next.seq)return false; }
   return added.length<=next.rolls-current.rolls && added.length<=next.seq-current.seq;
 }
 
@@ -404,12 +531,19 @@ export function resolveCatalog(data){
 /** Exact numbers of one item: base stats plus rolled values, with derived special/charge/leech. */
 export function statsOf(id,catalog){
   if(!catalog)return null;
-  const t=parseToken(id);
-  if(!t){
+  const r=parseLoot(id);
+  if(!r){
     const s=catalog.stats[id];
     return s?{...s,leech:s.lifesteal,charge:s.cooldown?LOOT.chargeBase:0,special:s.cooldown?LOOT.specialIntervals*s.cooldown:0}:null;
   }
-  const b=catalog.stats[STARTER[t.kind]], v=k=>t.values[k]??0;
+  if(r.version===2){
+    // Summed lines. Auto special = 2 effective intervals; c is manual-only (loadout cdr), applied once.
+    const b=catalog.stats[STARTER[r.kind]], s=r.sums, cooldown=b.cooldown*(100-s.a)/100;
+    return {...b,rarity:'g'+r.grade,base:STARTER[r.kind],lifesteal:0,
+      damage:b.damage+s.d/100, cooldown, hp:b.hp+s.h, leech:s.l/10,
+      charge:LOOT.chargeBase*(100+s.m)/100, special:2*cooldown};
+  }
+  const t=r.token, b=catalog.stats[STARTER[t.kind]], v=k=>t.values[k]??0;
   return {...b,rarity:'g'+t.grade,base:STARTER[t.kind],lifesteal:0,
     damage:b.damage+v('d')/100, cooldown:b.cooldown*(100-v('a'))/100, hp:b.hp+v('h'), leech:v('l')/10,
     charge:LOOT.chargeBase*(100+v('m'))/100, special:LOOT.specialIntervals*b.cooldown*(100-v('c'))/100};
@@ -420,7 +554,7 @@ export function loadout(c,worn,catalog){
   if(list.some(s=>!s))return null;
   const wid=worn.find(id=>slotOf(id)==='weapon');
   const w=list[worn.findIndex(id=>slotOf(id)==='weapon')]??{damage:0,cooldown:0,special:0,charge:0,leech:0,range:0,knock:0};
-  const cdr=skillCdr(parseToken(wid)?.values?.c??0);
+  const cdr=skillCdr(parseLoot(wid)?.sums.c??0);
   const sum=k=>list.reduce((n,s)=>n+s[k],0);
   return {attack:w.damage+sum('atk'),interval:w.cooldown,rate:w.cooldown?1/w.cooldown:0,special:w.special,cdr,charge:w.charge,leech:Math.min(3,w.leech),
     hp:20+Math.min(50,c.level-1)+sum('hp'),def:sum('def'),speed:sum('speed'),range:w.range,knock:w.knock};
@@ -543,9 +677,19 @@ function decodeRoster(doc) {
       Number.isInteger(entry[2]) && entry[2]>=0 && entry[2]<legacyNextXp(entry[1]));
     backup.add(entry[0]);
   }
-  const roster={schema:2,selectedId:raw.selectedId,characters:raw.characters.map(c=>profile(c)),
-    reset017:raw.reset017.map(e=>[...e])};
+  let characters;
+  try{characters=raw.characters.map(c=>profile(c))}catch(e){throw newerOnly(raw)?Error('update-required'):e}
+  const roster={schema:2,selectedId:raw.selectedId,characters,reset017:raw.reset017.map(e=>[...e])};
   return {hero,roster,revision,migrated:false};
+}
+/**
+ * Read-only diagnosis of a rejected roster: true only when it holds a well-formed newer-version token and every
+ * other listed id is readable here. Malformed or unknown ids keep the generic failure. Nothing is written.
+ */
+function newerOnly(raw){
+  const ids=[];
+  for(const c of raw.characters) if(object(c)) for(const k of ['bag','equipped','storage']) if(Array.isArray(c[k])) ids.push(...c[k]);
+  return ids.some(newerToken) && ids.every(id=>known(id)||newerToken(id));
 }
 
 /**

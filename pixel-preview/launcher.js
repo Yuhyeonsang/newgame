@@ -1,5 +1,6 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig} from './forest.js?v=cache039-lootissue024';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon} from './forest.js?v=cache040-nodes025';
+import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
@@ -11,7 +12,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.24-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.25-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -269,10 +270,175 @@ async function editSkills(s,id){
   document.querySelector('.content').scrollTop=top;
 }
 
+// ---- 0.1.25 특성 (passive nodes): lobby-only draft, saved only by the explicit button --------------------
+const skillName=id=>SKILLS.find(s=>s.id===id).nameKo;
+const BRANCHES={sword:[['destruction','파괴'],['frenzy','광폭'],['ward','수호']],gun:[['burst','연사'],['pierce','관통'],['survival','생존']]};
+// [label, unit]: % = percent of that skill's own damage/value, flat = flat points, %p = percentage points, cd = cooldown -%.
+const NODE_STATS={
+  riftDamage:[skillName('rift_cleave')+' 피해','%'], leapDamage:[skillName('star_fall')+' 피해','%'],
+  whirlDamage:[skillName('whirl_cut')+' 피해','%'], riftTravel:[skillName('rift_cleave')+' 돌진 거리','%','이동 거리만 · 타격 범위·쿨다운 그대로'],
+  hpFlat:['최대 체력','flat','합계 최대 +'+CAPS.hpFlat], blockPP:[skillName('guard_stance')+' 받는 피해 감소','%p','기본 50%에 더함'],
+  riposteDamage:[RIPOSTE.nameKo+' 피해','%'], rapidDamage:[skillName('rapid_fire')+' 피해','%'],
+  breakDamage:[skillName('break_shot')+' 피해','%'], pierceDamage:[skillName('pierce_shot')+' 피해','%'],
+  rollCooldownReduction:[skillName('emergency_roll')+' 쿨다운','cd']};
+const statValue=(unit,n)=>unit==='flat'?'+'+n:unit==='%p'?'+'+n+'%p':unit==='cd'?'-'+n+'%':'+'+n+'%';
+const effectText=([stat,n])=>{const [label,unit,note]=NODE_STATS[stat];return label+' '+statValue(unit,n)+(note?' ('+note+')':'')};
+const NODE_SCOPE='사냥 전용 · 다음 사냥부터 · PvP 미적용';
+let nodeDraft, nodeExpected, nodeMsg='', nodeConfirm=false, nodeConflict=false, nodeBranch=null;
+// Visual layout of the shared graph (nodes.mjs GRAPH): rows top to bottom; the link under row i names what row i+1 needs.
+const NODE_ROWS=[['A'],['B','C'],['D'],['E'],['F']];
+const NODE_LINKS=['A 필요','A + (B 또는 C) 필요','A·B·C·D 모두 필요','A~E 모두 필요'];
+const savedNodes=(state,c)=>parseCanonical(nodeEntry(state,c.characterId)??'[]')??[];
+const nodeCheck=(c,ids)=>resolveNodes({weapon:nodeWeapon(c.job),level:c.level,mode:'pve',nodes:serializeCanonical(ids)});
+const sameSet=(a,b)=>a.size===b.size&&[...a].every(x=>b.has(x));
+const letterOf=id=>id.slice(-1);
+function nodeReason(c,n,draft,budget,spent){
+  if(draft.has(n.id)){
+    const rest=[...draft].filter(x=>x!==n.id);
+    if(nodeCheck(c,rest).ok)return '';
+    const need=rest.filter(x=>{
+      const m=NODES.find(m=>m.id===x);
+      return m.requires.includes(n.id)||(m.requiresAnyOf.includes(n.id)&&!m.requiresAnyOf.some(r=>r!==n.id&&draft.has(r)));
+    });
+    return '해제하려면 먼저 '+need.map(letterOf).join(', ')+' 해제';
+  }
+  if(nodeCheck(c,[...draft,n.id]).ok)return '';
+  const miss=n.requires.filter(r=>!draft.has(r)).map(letterOf);
+  const any=n.requiresAnyOf.length&&!n.requiresAnyOf.some(r=>draft.has(r))?n.requiresAnyOf.map(letterOf).join(' 또는 '):'';
+  if(miss.length||any)return '필요: '+miss.join(', ')+(any?(miss.length?' + ':'')+'('+any+')':'');
+  if(!budget)return '레벨 '+POINTS_PER_LEVELS+'부터 포인트 획득';
+  return '포인트 부족 · 필요 '+n.cost+' / 남음 '+Math.max(0,budget-spent);
+}
+function nodesMenu(c){
+  const weapon=nodeWeapon(c.job), budget=budgetForLevel(c.level), saved=new Set(savedNodes(nodeExpected,c));
+  const draft=nodeDraft, check=nodeCheck(c,[...draft]), spent=check.ok?check.spent:[...draft].reduce((n,id)=>n+NODES.find(m=>m.id===id).cost,0);
+  const changed=!sameSet(draft,saved);
+  const branchOf=b=>NODES.filter(n=>n.weapon===weapon&&n.branch===b);
+  const cur=BRANCHES[weapon].some(([b])=>b===nodeBranch)?nodeBranch:BRANCHES[weapon][0][0];
+  // One tab per branch; every branch's draft lives in the single nodeDraft set, so switching tabs never drops picks.
+  const tabs='<div class="node-tabs" role="tablist" aria-label="특성 계열">'+BRANCHES[weapon].map(([branch,title])=>{
+    const list=branchOf(branch), on=branch===cur;
+    const used=list.filter(n=>draft.has(n.id)).reduce((s,n)=>s+n.cost,0);
+    const pending=list.some(n=>draft.has(n.id)!==saved.has(n.id));
+    return '<button id="nodeTab-'+branch+'" class="node-tab" role="tab" aria-selected="'+on+'" aria-controls="nodePanel" tabindex="'+(on?0:-1)+'">'+
+      title+' <small>'+used+'/'+list.reduce((s,n)=>s+n.cost,0)+'P'+(pending?' · 저장 전':'')+'</small></button>';
+  }).join('')+'</div>';
+  const list=branchOf(cur), byLetter=Object.fromEntries(list.map(n=>[n.letter,n]));
+  const nodeButton=n=>{
+    const on=draft.has(n.id), reason=nodeReason(c,n,draft,budget,spent);
+    const pre=n.requires.map(letterOf).join(', ')+(n.requiresAnyOf.length?' + ('+n.requiresAnyOf.map(letterOf).join(' 또는 ')+')':'');
+    const state=on?(saved.has(n.id)?'선택됨':'선택됨 · 저장 전'):saved.has(n.id)?'해제 예정 · 저장 전':reason?'잠김':'선택 가능';
+    return '<button id="node-'+n.id+'" class="node'+(n.letter==='F'?' major':'')+'" aria-pressed="'+on+'"'+(reason?' disabled':'')+' aria-describedby="nr-'+n.id+'">'+
+      '<span class="node-head"><b>'+n.letter+(n.letter==='F'?' · 핵심':'')+'</b><span>비용 '+n.cost+'P</span><span class="node-state">'+state+'</span></span>'+
+      '<span class="node-fx">'+n.effects.map(effectText).map(esc).join('<br>')+'</span>'+
+      '<small id="nr-'+n.id+'">'+(pre?'선행: '+pre:'선행 없음')+(reason?' · '+esc(reason):'')+'</small></button>';
+  };
+  // Connector under each row: decorative (each node's 선행 text carries the same rule), lit once the draft meets it.
+  const met=n=>n.requires.every(r=>draft.has(r))&&(!n.requiresAnyOf.length||n.requiresAnyOf.some(r=>draft.has(r)));
+  const cards='<section id="nodePanel" class="node-branch" role="tabpanel" aria-labelledby="nodeTab-'+cur+'">'+
+    NODE_ROWS.map((row,i)=>'<div class="node-row'+(row.length>1?' pair':'')+'">'+row.map(l=>nodeButton(byLetter[l])).join('')+'</div>'+
+      (i<NODE_LINKS.length?'<span class="node-link'+(met(byLetter[NODE_ROWS[i+1][0]])?' met':'')+'" aria-hidden="true">↓ '+NODE_LINKS[i]+'</span>':'')).join('')+
+    '</section>';
+  const totals=check.ok?computeModifiers(check.nodes):[];
+  const remove=saved.size&&!changed;
+  return '<h2>특성 · '+jobs[c.job]+' · Lv.'+c.level+'</h2>'+
+    '<strong class="node-scope">'+NODE_SCOPE+'</strong>'+
+    '<p class="node-budget" aria-live="polite">사용 <b>'+spent+'</b> / 예산 <b>'+budget+'</b>P · 남음 <b>'+Math.max(0,budget-spent)+'</b>P'+
+      (changed?' · <em>저장 전 변경 있음</em>':'')+'</p>'+
+    '<small class="node-rule">'+POINTS_PER_LEVELS+'레벨마다 1포인트 (최대 '+BUDGET_MAX+') · 나열된 스킬·능력치에만 적용 · 전체 피해 증가 없음</small>'+
+    (nodeMsg?'<p class="node-msg" role="alert">'+esc(nodeMsg)+'</p>':'')+
+    (nodeConflict?button('nodesReload','최신 기록 다시 읽기'):'')+
+    tabs+cards+
+    '<div class="node-actions">'+
+      (changed?button('nodesSave','저장 · '+NODE_SCOPE,true)+button('nodesRevert','저장 전 변경 취소'):'<span>저장된 특성과 같습니다.</span>')+
+      (remove&&!nodeConfirm?button('nodesReset','전체 초기화 (무료)'):'')+
+      (remove&&nodeConfirm?'<span role="alert">저장된 특성 '+saved.size+'개를 모두 해제하고 바로 저장합니다.</span>'+
+        button('nodesResetConfirm','초기화 확정 · 무료',true)+button('nodesResetCancel','취소'):'')+
+    '</div>'+
+    '<div class="node-sum"><b>적용 합계 (사냥)</b>'+(totals.length?totals.map(t=>'<span>'+esc(effectText(t))+'</span>').join(''):'<span>없음</span>')+'</div>'+
+    '<span>저장 전 변경은 사냥에 쓰이지 않습니다 · 사냥 중에는 바꿀 수 없습니다.</span>';
+}
+// keepBranch: after a save/respec/reload the open tab stays; a fresh page entry starts on the first branch.
+function nodesEnter(s,keepBranch){
+  nodeExpected=s.base;
+  nodeDraft=new Set(savedNodes(nodeExpected,selected(s)));
+  nodeMsg='';nodeConfirm=false;nodeConflict=false;
+  const list=BRANCHES[nodeWeapon(selected(s).job)];
+  if(!keepBranch||!list.some(([b])=>b===nodeBranch))nodeBranch=list[0][0];
+}
+async function nodesWrite(s,c,text){
+  saving=true;
+  try{
+    if(!await flush(s)||!active(s))return;
+    const job={expected:nodeExpected,id:c.characterId,text};
+    const ok=await commit(s,s.roster,null,null,job);
+    if(!active(s))return;
+    if(!ok){
+      nodeConflict=job.error==='conflict';
+      nodeMsg=job.error==='conflict'?'다른 창에서 기록이 바뀌어 특성을 저장하지 않았습니다 · 기존 기록은 그대로입니다. 최신 기록을 다시 읽어 주세요.':
+        job.error==='unchanged'?'저장된 특성과 같아 저장하지 않았습니다.':(s.error||'특성을 저장하지 못했습니다 · 기존 기록은 그대로입니다.');
+      return;
+    }
+    nodesEnter(s,true);
+    nodeMsg=text==='[]'?'특성을 모두 해제했습니다 · 다음 사냥부터 적용':'특성을 저장했습니다 · 다음 사냥부터 적용 (PvP 미적용)';
+  }finally{saving=false;if(active(s)&&page==='nodes')nodesRender();else if(active(s))status()}
+}
+function nodesRender(){
+  const content=document.querySelector('.content'), top=content?.scrollTop, focus=document.activeElement?.id;
+  render();
+  const ct=document.querySelector('.content');
+  if(ct&&top!=null)ct.scrollTop=top;
+  if(focus)$(focus)?.focus?.({preventScroll:true});
+}
+async function editNodes(s,id){
+  const c=selected(s);
+  if(id.startsWith('nodeTab-')){
+    // View only: draft, pending respec confirm and message all stay as they are.
+    const b=id.slice(8);
+    if(!BRANCHES[nodeWeapon(c.job)].some(([x])=>x===b))return;
+    nodeBranch=b;
+  }else if(id.startsWith('node-')){
+    const n=NODES.find(n=>'node-'+n.id===id);
+    if(!n||n.weapon!==nodeWeapon(c.job))return;
+    const next=new Set(nodeDraft);
+    if(next.has(n.id))next.delete(n.id);else next.add(n.id);
+    if(!nodeCheck(c,[...next]).ok)return;
+    nodeDraft=next;nodeMsg='';nodeConfirm=false;
+  }else if(id==='nodesRevert'){nodeDraft=new Set(savedNodes(nodeExpected,c));nodeMsg='';nodeConfirm=false}
+  else if(id==='nodesReset'){nodeConfirm=true;nodeMsg=''}
+  else if(id==='nodesResetCancel')nodeConfirm=false;
+  else if(id==='nodesSave'){
+    const ids=[...nodeDraft];
+    if(!nodeCheck(c,ids).ok||sameSet(nodeDraft,new Set(savedNodes(nodeExpected,c))))return;
+    return nodesWrite(s,c,serializeCanonical(ids));
+  }else if(id==='nodesResetConfirm'){
+    if(!nodeConfirm)return;
+    nodeConfirm=false;
+    return nodesWrite(s,c,'[]');
+  }else if(id==='nodesReload'){
+    saving=true;
+    try{
+      const latest=decode(s.uid?await auth.read(s.uid):guestRead());
+      if(!active(s)||page!=='nodes')return;
+      if(s.dirty||latest.migrated||latest.revision<s.base.revision||JSON.stringify(latest.roster)!==JSON.stringify(s.roster)){
+        nodeMsg='캐릭터 기록도 바뀌었습니다 · 페이지를 새로고침해 주세요 (이 창의 저장 전 변경은 사라집니다).';
+      }else{
+        s.base=latest;s.error='';nodesEnter(s,true);nodeMsg='최신 기록을 불러왔습니다.';
+      }
+    }catch(e){if(active(s))nodeMsg=known2(e)||'최신 기록을 읽지 못했습니다 · 연결 확인 후 다시 시도하세요.'}
+    finally{saving=false}
+    if(!active(s)||page!=='nodes')return;
+  }else return;
+  nodesRender();
+}
+
 const invalidPresets='스킬 배치 형식이나 버전을 확인할 수 없어 저장을 중단했습니다. 기존 기록은 유지됩니다.';
 // A newer-version weapon in the save: nothing is written; the stored record stays as it is.
 const updateRequired='업데이트 필요 · 이 기록에 새 버전 장비가 있어 이 화면에서 열거나 저장할 수 없습니다. 기존 기록은 그대로 유지됩니다. 새로고침해 최신 버전을 받아 주세요.';
-const known2=e=>e?.message==='invalid-presets'?invalidPresets:e?.message==='update-required'?updateRequired:'';
+const invalidNodes='특성 기록 형식이나 버전을 확인할 수 없어 열기·저장을 중단했습니다. 기존 기록은 그대로 유지됩니다.';
+const nodeOrphan='삭제된 캐릭터의 특성 기록과 ID가 겹쳐 저장을 중단했습니다. 기존 기록은 그대로 유지됩니다.';
+const known2=e=>e?.message==='invalid-presets'?invalidPresets:e?.message==='update-required'?updateRequired:
+  e?.message==='invalid-nodes'?invalidNodes:e?.message==='node-orphan'?nodeOrphan:'';
 function status(){
   const s=session;
   $('retry').hidden=!s?.error;
@@ -336,7 +502,8 @@ function render(next=page){
     draft={...snapshot(expected,selected(session).characterId)};
     physical=0; mode='pve'; weaponTab=selected(session).job==='gun'?'Gun':'Sword';
   }
-  if(next!==page && page==='lobby' && ['skills','maps','select','info','social'].includes(next) && !history.state?.forestMenu)
+  if(next==='nodes'&&page!==next)nodesEnter(session);
+  if(next!==page && page==='lobby' && ['skills','nodes','maps','select','info','social'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
   if(next==='info'&&page!==next){inStorage=false;focusItem=selected(session).bag[0];detailOpen=false;detailKey=null}
   page=next;
@@ -366,10 +533,11 @@ function render(next=page){
       <p>중복확인은 ${s?.uid?'이 Google 계정':'이 브라우저의 게스트 기록'} 안의 캐릭터만 비교합니다(영문 대소문자 구분 없음). 다른 계정과의 중복은 아직 확인하지 않습니다. 생성 후 이름과 직업은 변경할 수 없습니다.</p>
       ${button('create','생성하고 입장',true)}</form>`+(c?button('switch','목록으로'):leave);break;
     case 'lobby':
-      html='<aside>'+button('switch',icon('people')+'캐릭터')+button('info',icon('torso_leather')+'장비')+button('skills',icon('gs_basic')+'스킬')+'</aside>'+
+      html='<aside>'+button('switch',icon('people')+'캐릭터')+button('info',icon('torso_leather')+'장비')+button('skills',icon('gs_basic')+'스킬')+button('nodes',icon('ring_copper')+'특성')+'</aside>'+
         '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span class="'+rarityClass(id)+'" title="'+esc(displayName(id))+'">'+icon(id)+'<span class="sr">'+esc(displayName(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
         button('hunt',icon('gs_basic')+'사냥터 선택  ›',true)+'</div>';break;
     case 'skills':html=presetMenu(c);break;
+    case 'nodes':html=nodesMenu(c);break;
     case 'info':html=inventory(c);break;
     case 'social':
       html=`<h2>소셜</h2>
@@ -387,7 +555,7 @@ function render(next=page){
       html='<h2>고블린 숲</h2>'+button('start','사냥 시작',true)+
         '<div class="forest-drops" role="region" aria-label="획득 장비" tabindex="0">'+forestSkills(c)+forestDrops(c)+'</div>'+back;break;
   }
-  const tab={skills:'home',lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
+  const tab={skills:'home',nodes:'home',lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
   document.querySelector('article').className=tab?'game':'';
   if(tab){
     const profileBar='<div class="profile"><div><strong>'+esc(c.name)+'</strong> <b>Lv.'+c.level+'</b><small>'+jobs[c.job]+' · XP '+c.xp+'/'+nextXp(c.level)+'</small>'+
@@ -416,7 +584,7 @@ function leavePvp(f){
 }
 function detach(){
   if(frameMode==='pvp')leavePvp(frame);
-  pvpConfig=null; frameMode=null;
+  pvpConfig=null; frameMode=null; nodesFrozen=null;
   frame?.remove(); frame=null;
   document.body.classList.remove('play');
   document.querySelector('main').hidden=false;
@@ -451,11 +619,12 @@ async function open(uid){
 }
 
 /** One transaction: write `roster` if the stored roster still equals s.base, then adopt the stored result. */
-async function commit(s,roster,guard,preset){
+async function commit(s,roster,guard,preset,nodes){
   try{
     const update=doc=>{
       if(!active(s))throw Error();
       if(preset)return savePresets(doc,preset.expected,preset.id,preset.entry);
+      if(nodes)try{return saveNodes(doc,nodes.expected,nodes.id,nodes.text)}catch(e){nodes.error=e?.message;throw e}
       return merge(doc,s.base,roster,guard);
     };
     let doc;
@@ -505,10 +674,21 @@ async function flush(s){
   return ok;
 }
 
-let frozen;
+let frozen, nodesFrozen=null;
 const matchingFrame=(mode,version,source)=>frameMode===mode&&version===BRIDGE&&!!frame?.isConnected&&source===frame.contentWindow;
 // PvE bridge: never answers a pvp frame, whatever its origin or bridge version.
 window.RiftForestLoad=(version,source)=>frameMode!=='pvp'&&active(session)&&matchingFrame('pve',version,source)?JSON.stringify({...selected(session),...frozen}):'';
+// 0.1.25 nodes (separate from the frozen v4 load/save DTO): the saved canonical of the character that entered the
+// hunt, frozen before the frame existed. Only for the attached matching pve frame and that same character
+// (id/job/level as at entry); anything else gets '{}'. Authorized: '' (literal empty string) when that character
+// has no saved entry, '{"version":1,"nodes":<canonical>}' when it has one ('[]' included). Never answers PvP;
+// an invalid or unauthorized call is always '{}', never '' or undefined.
+window.RiftForestNodes=(version,source)=>{
+  const f=nodesFrozen, c=selected(session);
+  if(frameMode!=='pve'||!f||!active(session)||!matchingFrame('pve',version,source)||
+     !c||c.characterId!==f.id||c.job!==f.job||c.level!==f.level)return '{}';
+  return f.text;
+};
 // PvP config: a fresh frozen copy of the minimal request, only for the attached matching pvp frame.
 window.RiftPvpConfig=(version,source)=>{
   if(frameMode!=='pvp'||!pvpConfig||!active(session)||!matchingFrame('pvp',version,source)||!validPvpConfig(pvpConfig))return null;
@@ -546,14 +726,16 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache039-lootissue024';
+const BUILD_KEY='cache040-nodes025';
 function enter(){
   frozen=snapshot(session.base,selected(session).characterId);
+  const c=selected(session.base);
+  nodesFrozen=Object.freeze({id:c.characterId,job:c.job,level:c.level,text:nodesLaunch(session.base,c)});
   attach('pve','고블린 숲','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY);
 }
 // Same Unity scene/loader as the hunt, explicit pvp mode. Nothing of the save is handed over beyond `config`.
 function enterPvp(config){
-  frozen=undefined;
+  frozen=undefined; nodesFrozen=null;
   pvpConfig=config;
   attach('pvp','1대1 연습','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY+'&mode=pvp');
 }
@@ -655,6 +837,16 @@ document.addEventListener('pointerup',e=>{
   tabTap={id:d.id,t:Date.now()};
   notice='';selectTab(d.id);
 },true);
+// 특성 tablist: arrow/Home/End move focus to a sibling tab and open it (the click path keeps every guard).
+$('panel').onkeydown=e=>{
+  const id=e.target?.id;
+  if(page!=='nodes'||!id?.startsWith?.('nodeTab-')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  const ids=BRANCHES[nodeWeapon(selected(session).job)].map(([b])=>'nodeTab-'+b), i=ids.indexOf(id);
+  if(i<0)return;
+  e.preventDefault();
+  const next=$(ids[e.key==='Home'?0:e.key==='End'?ids.length-1:(i+(e.key==='ArrowRight'?1:ids.length-1))%ids.length]);
+  next?.focus?.();next?.click?.();
+};
 $('panel').onclick=async e=>{
   const target=e.target.closest('button');
   if(!target||target.disabled||frame||saving)return;
@@ -691,10 +883,11 @@ $('panel').onclick=async e=>{
     return;
   }
   if(id.startsWith('pick'))return choose(s,s.roster.characters[Number(id.slice(4))]);
-  if(id==='skills' && page==='lobby'){
+  if(page==='nodes' && /^(nodeTab-[a-z]+|node-[a-z]+-[a-z]+-[A-F]|nodesSave|nodesRevert|nodesReset|nodesResetConfirm|nodesResetCancel|nodesReload)$/.test(id))return editNodes(s,id);
+  if((id==='skills'||id==='nodes') && page==='lobby'){
     target.disabled=true;
     try{
-      if(await flush(s)&&active(s)&&page==='lobby')render('skills');
+      if(await flush(s)&&active(s)&&page==='lobby')render(id);
     }finally{target.disabled=false}
     return;
   }

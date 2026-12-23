@@ -1,4 +1,5 @@
-export const VERSION = '0.1.24-goblin';
+import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
+export const VERSION = '0.1.25-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -586,9 +587,15 @@ function validateEntry(entry,c){
     }
   }
 }
+// The node subtree is validated on every decode, whether or not the skill-preset subtree exists.
 export function decode(doc){
   const state=decodeRoster(doc);
-  if(!Object.hasOwn(state.hero,'forestSkills019'))return state;
+  validateNodes(state);
+  validatePresets(state);
+  return state;
+}
+function validatePresets(state){
+  if(!Object.hasOwn(state.hero,'forestSkills019'))return;
   try{
     const data=state.hero.forestSkills019;
     check(object(data)&&data.version===1&&Object.keys(data).length===2&&object(data.characters));
@@ -598,7 +605,100 @@ export function decode(doc){
       validateEntry(entry,state.roster.characters.find(c=>c.characterId===id));
     }
   }catch{throw Error('invalid-presets')}
-  return state;
+}
+
+// ---- 0.1.25 passive nodes (hunt/PvE only) -------------------------------------------------------
+// Optional sibling hero.forestNodes025 = {version:1,characters:{[characterId]:canonical}}. Missing subtree or
+// entry = legacy baseline (no nodes). Only the raw canonical string is stored: never stats, totals or points.
+// Older (0.1.24) clients ignore it and round-trip it untouched; a character they delete leaves an orphan entry.
+export const NODES_KEY='forestNodes025';
+/** Roster job -> nodes.mjs weapon (greatsword => sword). */
+export const nodeWeapon=job=>job==='greatsword'?'sword':job==='gun'?'gun':null;
+const nodeEntries=hero=>Object.hasOwn(hero,NODES_KEY)?hero[NODES_KEY].characters:null;
+/** Saved raw canonical of one character, or undefined when absent (legacy baseline). */
+export function nodeEntry(state,id){
+  const entries=nodeEntries(state.hero);
+  return entries&&Object.hasOwn(entries,id)?entries[id]:undefined;
+}
+/** Active character entry: exact canonical, own job, path legal, within floor(level/5) budget. */
+export const nodesFit=(c,text)=>typeof text==='string'&&resolveNodes({weapon:nodeWeapon(c.job),level:c.level,mode:'pve',nodes:text}).ok;
+/** Orphan (character deleted by an older client): readable only as a known single-class legal graph within the max budget; never used. */
+function orphanFits(text){
+  const ids=parseCanonical(text);
+  if(ids===null||!ids.every(id=>Object.hasOwn(NODE_BY_ID,id)))return false;
+  const weapon=ids.length?NODE_BY_ID[ids[0]].weapon:'sword';
+  return resolveNodes({weapon,level:100,mode:'pve',nodes:text}).ok;
+}
+function validateNodes(state){
+  if(!Object.hasOwn(state.hero,NODES_KEY))return;
+  try{
+    const data=state.hero[NODES_KEY];
+    check(object(data)&&Object.keys(data).length===2&&data.version===1&&object(data.characters));
+    check(Object.getPrototypeOf(data.characters)===Object.prototype);
+    const list=Object.entries(data.characters);
+    check(list.length<=3);
+    for(const [id,text] of list){
+      check(idOk(id)&&typeof text==='string');
+      const c=state.roster.characters.find(c=>c.characterId===id);
+      check(c?nodesFit(c,text):orphanFits(text));
+    }
+  }catch{throw Error('invalid-nodes')}
+}
+/** Drops entries of characters that are not in `roster`. Returns true when anything was removed. */
+function pruneNodes(hero,roster){
+  const entries=nodeEntries(hero);
+  if(!entries)return false;
+  const stale=Object.keys(entries).filter(id=>!roster.characters.some(c=>c.characterId===id));
+  if(!stale.length)return false;
+  const kept={};
+  for(const [id,text] of Object.entries(entries))
+    if(!stale.includes(id))Object.defineProperty(kept,id,{value:text,enumerable:true,configurable:true,writable:true});
+  if(Object.keys(kept).length)hero[NODES_KEY]={version:1,characters:kept};
+  else delete hero[NODES_KEY];
+  return true;
+}
+/**
+ * Compare-and-set of one character's node entry (lobby only). Conflict unless the live roster is exactly the
+ * expected one, the character is still selected and its live entry still equals the expected entry. Other
+ * characters' entries and every other hero field are taken from the live record. '[]' deletes the entry.
+ */
+export function saveNodes(doc,base,id,text){
+  const live=decode(doc);
+  if(live.migrated||live.revision<base.revision||live.roster.selectedId!==id||
+     JSON.stringify(live.roster)!==JSON.stringify(base.roster)||nodeEntry(live,id)!==nodeEntry(base,id))
+    throw Error('conflict');
+  const c=live.roster.characters.find(c=>c.characterId===id);
+  check(c&&nodesFit(c,text));
+  const hero=live.hero;
+  const pruned=pruneNodes(hero,live.roster);
+  const before=nodeEntry(live,id);
+  const after=text==='[]'?undefined:text;
+  if(before===after&&!pruned)throw Error('unchanged');
+  const entries={...nodeEntries(hero)};
+  if(after===undefined)delete entries[id];
+  else Object.defineProperty(entries,id,{value:after,enumerable:true,configurable:true,writable:true});
+  if(Object.keys(entries).length)hero[NODES_KEY]={version:1,characters:entries};
+  else delete hero[NODES_KEY];
+  return envelope(doc,live,hero);
+}
+/**
+ * Hunt launch payload for RiftForestNodes (Unity contract), computed from the saved state when the hunt is entered:
+ * - no saved entry for this character (legacy baseline): the literal empty string '' (no JSON wrapper);
+ * - a saved entry: '{"version":1,"nodes":<exact canonical>}', an explicit '[]' included;
+ * - '{}' when anything does not check out. Never undefined, and never '' for an invalid state: the whole
+ *   node subtree is re-validated here, so a malformed state handed in directly cannot pass as "no entry".
+ */
+export function nodesLaunch(state,c){
+  try{
+    check(object(state)&&object(state.hero)&&object(state.roster)&&Array.isArray(state.roster.characters));
+    check(object(c)&&state.roster.characters.includes(c));
+    validateNodes(state);
+    check(budgetForLevel(c.level)>=0&&nodeWeapon(c.job));
+    const text=nodeEntry(state,c.characterId);
+    if(text===undefined)return '';
+    check(nodesFit(c,text));
+    return JSON.stringify({version:1,nodes:text});
+  }catch{return '{}'}
 }
 export function snapshot(state,id){
   const entries=state.hero.forestSkills019?.characters;
@@ -710,8 +810,14 @@ export function merge(doc,base,next,guard) {
   guard?.(live.roster);
   check(Number.isSafeInteger(live.revision+1));
   const updated={...live.hero,forestRoster015:next};
-  if(updated.forestSkills019 && live.roster.characters.some(c=>!next.characters.some(n=>n.characterId===c.characterId)))
+  const deleted=live.roster.characters.some(c=>!next.characters.some(n=>n.characterId===c.characterId));
+  if(updated.forestSkills019 && deleted)
     prune(updated.forestSkills019.characters,next);
+  // Nodes: a new character never inherits an orphan entry left by an older client's deletion.
+  const nodes=nodeEntries(updated);
+  if(nodes && next.characters.some(n=>Object.hasOwn(nodes,n.characterId)&&!live.roster.characters.some(c=>c.characterId===n.characterId)))
+    throw Error('node-orphan');
+  if(deleted)pruneNodes(updated,next);
   return envelope(doc,live,updated);
 }
 function prune(entries,roster){

@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon} from './forest.js?v=cache044-pvpsmooth028';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon} from './forest.js?v=cache045-gearreaders029';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -12,7 +12,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.28-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.29-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -75,7 +75,7 @@ const tierText={low:'하',mid:'중',high:'상',neutral:'동일'};
 function optionSummary(item,current){
   const rows=rolledOptions(item,current);
   const comparison=rows[0].delta!==null;
-  return `<section class="rolls" aria-label="선택 무기 옵션" aria-live="polite">
+  return `<section class="rolls" aria-label="선택 ${info(item)?.version===3?'장비':'무기'} 옵션" aria-live="polite">
     <div>같은 등급 내 수치 평가${comparison?'<span>장착 대비</span>':''}</div>
     ${rows.map(r=>`<div class="roll" data-key="${r.key}" data-rank="${r.rank??'lost'}">
       <span>${optLabel(r)}</span><b>${r.value}</b>
@@ -750,7 +750,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache044-pvpsmooth028';
+const BUILD_KEY='cache045-gearreaders029';
 function enter(){
   frozen=snapshot(session.base,selected(session).characterId);
   const c=selected(session.base);

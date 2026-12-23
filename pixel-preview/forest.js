@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.28-goblin';
+export const VERSION = '0.1.29-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -214,6 +214,8 @@ export function formatV2(t){
 const V2_SYNTAX=/^@2\.([1-9a-z][0-9a-z]{0,5})\.([sg])([1-4])\.((?:[acdhlm][1-9][0-9]{0,2})+)$/;
 const sumsOf=lines=>{ const s={a:0,c:0,d:0,h:0,l:0,m:0}; for(const {key,raw} of lines) s[key]+=raw; return freeze(s); };
 const looted=new Map();
+/** '@3.' with at least three dots (v3 shape; mirrors GfManifest.IsV3Syntax). Legacy v1 tokens have exactly two dots. */
+const isV3Syntax=text=>text.startsWith('@3.') && text.split('.').length>=4;
 /**
  * Strict parse of a rolled instance of either version. Frozen {version,number,kind,grade,lines,sums[,token]}
  * (token = the exact v1 parseToken record for version 1), or null. sums are per-key raw totals (0 when absent).
@@ -223,7 +225,10 @@ export function parseLoot(text){
   if(looted.has(text)) return looted.get(text);
   let r=null;
   const m=V2_SYNTAX.exec(text);
-  if(m){
+  // 0.1.29: v3 shape ('@3.' + three or more dots) only through the strict v3 reader (never v1/v2).
+  // A two-dot '@3.g1.d20h3' is the legacy v1 token with sequence number 3 and stays on the v1 path.
+  if(isV3Syntax(text)) r=parseV3(text);
+  else if(m){
     const lines=Array.from(m[4].matchAll(/([acdhlm])([0-9]+)/g),([,key,v])=>freeze({key,raw:Number(v)}));
     const t={version:2,number:parseInt(m[1],36),kind:m[2]==='s'?'greatsword':'gun',grade:Number(m[3]),lines:freeze(lines)};
     if(formatV2(t)===text) r=freeze({...t,sums:sumsOf(lines)});
@@ -254,7 +259,73 @@ export function uniqueNumbers(ids){
  * v1 tokens have two dots and v2 is version 2, so a legal or malformed v1/v2 token is never "newer".
  */
 export const newerToken = id => typeof id==='string' && id.length<=40 &&
-  /^@(?:[3-9]|[1-9][0-9]{1,2})\.[1-9a-z][0-9a-z]{0,5}\.[0-9a-z]+\.[0-9a-z.]*[0-9a-z]$/.test(id);
+  /^@(?:[4-9]|[1-9][0-9]{1,2})\.[1-9a-z][0-9a-z]{0,5}\.[0-9a-z]+\.[0-9a-z.]*[0-9a-z]$/.test(id);
+// ---- 0.1.29 loot v3 reader: randomized NONWEAPON gear (mirrors Assets/Scripts/Goblin/GfLootV3.cs) ----------------
+// `@3.<base36 number>.<slot code><grade>.<lines>`, grade = line count, lines sorted by key (f,h,s) then raw, at most two
+// per key, keys only from the slot pool, every line inside its band, exact reformat, <= 40 chars. Same number space and
+// seq as v1/v2. issue:false: read/equip/store/sell only; nothing here or in the bridge may add a v3 instance.
+const V3_EDGES = freeze({f:freeze([1,2,3,4,5]),hStrong:freeze([2,4,6,8,10]),hModest:freeze([1,3,5,7,9]),
+  sStrong:freeze([1,3,5,7,9]),sModest:freeze([1,2,3,4,5])});
+const V3_SLOTS = freeze({t:freeze({base:'torso_leather',pool:'fh'}),p:freeze({base:'pants_leather',pool:'fhs'}),
+  b:freeze({base:'shoes_leather',pool:'hs'}),n:freeze({base:'necklace_fang',pool:'fh'}),
+  e:freeze({base:'earring_green',pool:'fs'}),r:freeze({base:'ring_copper',pool:'hs'})});
+export const KEYS_V3 = 'fhs';
+export const LOOT_V3 = freeze({version:3, issue:false, maxLength:40, maxPerKey:2, keys:KEYS_V3, slots:V3_SLOTS, edges:V3_EDGES});
+/** v3 option names (same as GfLootV3.Label). f flat defense, h max HP, s move speed %. */
+export const V3_LABELS = freeze({f:'방어',h:'체력',s:'이동 속도'});
+const v3Edges=(code,key)=>{
+  const s=V3_SLOTS[code];
+  if(!s||typeof key!=='string'||key.length!==1||!s.pool.includes(key)) return null;
+  return key==='f'?V3_EDGES.f:key==='h'?(code==='t'||code==='n'?V3_EDGES.hStrong:V3_EDGES.hModest):code==='b'?V3_EDGES.sStrong:V3_EDGES.sModest;
+};
+/** Inclusive [lo,hi] raw band of a v3 key on a slot code and grade 1..4, or null when the key is not in the pool. */
+export function bandV3(code,grade,key){
+  const e=v3Edges(code,key);
+  return e&&Number.isInteger(grade)&&grade>=1&&grade<=4?[e[grade-1],e[grade]-1]:null;
+}
+export const codeOfBase = base => Object.keys(V3_SLOTS).find(c=>V3_SLOTS[c].base===base);
+const validV3=(number,code,grade)=>Number.isInteger(number) && number>=1 && number<=MAX_NUMBER &&
+  Object.hasOwn(V3_SLOTS,code) && Number.isInteger(grade) && grade>=1 && grade<=4;
+const orderV3=(x,y)=>KEYS_V3.indexOf(x.key)-KEYS_V3.indexOf(y.key)||x.raw-y.raw;
+/** Canonical v3 spelling of {number,code,grade,lines}, or null when anything is illegal. */
+export function formatV3(t){
+  if(!t || !validV3(t.number,t.code,t.grade) || !Array.isArray(t.lines) || t.lines.length!==t.grade) return null;
+  let s='@3.'+t.number.toString(36)+'.'+t.code+t.grade+'.';
+  const lines=[...t.lines].sort(orderV3);
+  for(const [i,{key,raw}] of lines.entries()){
+    const band=bandV3(t.code,t.grade,key);
+    if(!band||lines[i-2]?.key===key||!Number.isInteger(raw)||raw<band[0]||raw>band[1]) return null;
+    s+=key+raw;
+  }
+  return s.length<=LOOT_V3.maxLength?s:null;
+}
+const V3_SYNTAX=/^@3\.([1-9a-z][0-9a-z]{0,5})\.([tpbner])([1-4])\.((?:[fhs][1-9][0-9]{0,2})+)$/;
+const sumsV3=lines=>{ const s={f:0,h:0,s:0}; for(const {key,raw} of lines) s[key]+=raw; return freeze(s); };
+/** Strict v3 parse: frozen {version:3,number,code,base,slot,grade,lines,sums} or null. No weapon kind. */
+export function parseV3(text){
+  if(typeof text!=='string' || text.length>LOOT_V3.maxLength) return null;
+  const m=V3_SYNTAX.exec(text);
+  if(!m) return null;
+  const lines=freeze(Array.from(m[4].matchAll(/([fhs])([0-9]+)/g),([,key,v])=>freeze({key,raw:Number(v)})));
+  const t={version:3,number:parseInt(m[1],36),code:m[2],grade:Number(m[3]),lines};
+  if(formatV3(t)!==text) return null;
+  const base=V3_SLOTS[t.code].base;
+  return freeze({...t,base,slot:slotOfBase[base],sums:sumsV3(lines)});
+}
+/** v3 lines from a uint stream (shared mulberry). Parity/tests only: never issued while LOOT_V3.issue is false. */
+export function generateV3(next,code,grade,number){
+  if(typeof next!=='function' || !validV3(number,code,grade)) return null;
+  let pool=V3_SLOTS[code].pool;
+  const count={}, lines=[];
+  for(let i=0;i<grade;i++){
+    const key=pool[pickV2(next,pool.length)];
+    count[key]=(count[key]??0)+1;
+    if(count[key]>=LOOT_V3.maxPerKey) pool=pool.replace(key,'');
+    const [lo,hi]=bandV3(code,grade,key);
+    lines.push({key,raw:lo+pickV2(next,hi-lo+1)});
+  }
+  return {version:3,number,code,grade,lines:lines.sort(orderV3)};
+}
 // Unbiased uniform pick: drop the incomplete top uint bucket.
 function pickV2(next,n){
   const limit=4294967296-4294967296%n;
@@ -299,6 +370,9 @@ export function info(id){
   if(Object.hasOwn(items,id)) return items[id];
   const r=parseLoot(id);
   if(!r) return undefined;
+  // v3 nonweapon: exact base / slot / grade names; no weapon kind, so equip is class-free.
+  if(r.version===3) return {id,name:LOOT.grades[r.grade-1].nameKo+' '+items[r.base].name+' #'+base36(r.number),slot:r.slot,
+    base:r.base,rarity:'g'+r.grade,grade:r.grade,number:r.number,version:3,code:r.code};
   const t=r.version===1?r.token:r;
   const it={id,name:LOOT.grades[t.grade-1].nameKo+' '+kindName(t.kind)+' #'+base36(t.number),slot:'weapon',
     base:STARTER[t.kind],rarity:'g'+t.grade,grade:t.grade,number:t.number,kind:t.kind,token:t};
@@ -328,6 +402,7 @@ function displayValue(key,raw,delta=false){
 export function rolledOptions(id,equipped){
   const t=parseLoot(id);
   if(!t) return [];
+  if(t.version===3) return rolledOptionsV3(t,id===equipped?null:parseV3(equipped));
   const prev=id===equipped?null:parseLoot(equipped);
   const rows=[];
   // v2 rows carry version:2 and the v2 label; v1 rows are byte-identical to 0.1.22 (no extra field).
@@ -350,6 +425,24 @@ export function rolledOptions(id,equipped){
       const span=max-min, score=3*(raw-min);
       const rank=!span?'neutral':score<span?'low':score<2*span?'mid':'high';
       rows.push(named({key,label,raw,value:displayValue(key,raw),min,max,rank,delta:i===0?delta:prev?'':null},t.version));
+    });
+  }
+  return rows;
+}
+const displayV3=(key,v,delta=false)=>(v<0?'-':v>0||!delta?'+':'')+Math.abs(v)+(key==='s'?'%':'');
+/** v3 rows: one per line (repeats kept), each ranked in its own band; summed delta once per key vs an equipped v3. */
+function rolledOptionsV3(t,prev){
+  const rows=[];
+  for(const key of KEYS_V3){
+    const lines=t.lines.filter(x=>x.key===key), had=!!prev?.lines.some(x=>x.key===key);
+    if(!lines.length && !had) continue;
+    const label=V3_LABELS[key], delta=prev?displayV3(key,t.sums[key]-prev.sums[key],true):null;
+    if(!lines.length){ rows.push({key,label,raw:null,value:'없음',rank:null,delta,lost:true,version:3}); continue; }
+    const [min,max]=bandV3(t.code,t.grade,key);
+    lines.forEach(({raw},i)=>{
+      const span=max-min, score=3*(raw-min);
+      const rank=!span?'neutral':score<span?'low':score<2*span?'mid':'high';
+      rows.push({key,label,raw,value:displayV3(key,raw),min,max,rank,delta:i===0?delta:prev?'':null,version:3});
     });
   }
   return rows;
@@ -428,7 +521,8 @@ export function profile(p, current=p) {
   for (const id of [...result.bag,...result.storage]) {
     const t=parseLoot(id);
     if(!t) continue;
-    check(t.kind===result.job && t.number<=result.seq && !numbers.has(t.number));
+    // v3 nonweapon instances are class-free; v1/v2 weapons keep the own-job rule.
+    check((t.version===3 || t.kind===result.job) && t.number<=result.seq && !numbers.has(t.number));
     numbers.add(t.number);
   }
   if(!worn.includes('weapon')){
@@ -493,6 +587,8 @@ export function bridgeAccepts(current,next){
   if(next.seq<current.seq||next.rolls<current.rolls||next.gold<current.gold)return false;
   if(next.gold-current.gold<owed)return false;
   const added=[...after].filter(id=>!before.has(id)&&isInstance(id));
+  // 0.1.29: no v3 issuance yet. A new v3 instance is never accepted; already owned v3 may be equipped/stored/sold.
+  if(!LOOT_V3.issue && added.some(id=>parseLoot(id).version===3))return false;
   for(const id of added){ const t=parseLoot(id); if(t.number<=current.seq||t.number>next.seq)return false; }
   return added.length<=next.rolls-current.rolls && added.length<=next.seq-current.seq;
 }
@@ -538,6 +634,12 @@ export function statsOf(id,catalog){
   if(!r){
     const s=catalog.stats[id];
     return s?{...s,leech:s.lifesteal,charge:s.cooldown?LOOT.chargeBase:0,special:s.cooldown?LOOT.specialIntervals*s.cooldown:0}:null;
+  }
+  if(r.version===3){
+    // Exact base numbers plus summed f (flat def), h (hp), s (move %); same as GfManifest.InstanceV3.
+    const b=catalog.stats[r.base], s=r.sums;
+    return {...b,rarity:'g'+r.grade,base:r.base,lifesteal:0,def:b.def+s.f,hp:b.hp+s.h,speed:b.speed+s.s,
+      leech:0,charge:b.cooldown?LOOT.chargeBase:0,special:0};
   }
   if(r.version===2){
     // Summed lines. Auto special = 2 effective intervals; c is manual-only (loadout cdr), applied once.

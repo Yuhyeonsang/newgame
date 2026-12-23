@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ko">
-  <head><base href="./unity-0.1.28-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
+  <head><base href="./unity-0.1.29-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>고블린 숲 · 0.1.28-goblin</title>
+    <title>고블린 숲 · 0.1.29-goblin</title>
     <link rel="shortcut icon" href="TemplateData/favicon.ico">
     <link rel="stylesheet" href="TemplateData/style.css">
   <style>body{margin:0;background:#10131d}#unity-container,#unity-canvas{width:100%!important;height:100%!important}#unity-footer{display:none}</style></head>
@@ -61,7 +61,7 @@
         streamingAssetsUrl: "StreamingAssets",
         companyName: "LocalPlaytest",
         productName: "NightRiftPlaytest",
-        productVersion: "0.1.28-goblin",
+        productVersion: "0.1.29-goblin",
         showBanner: unityShowBanner,
         // errorHandler: function(err, url, line) {
         //    alert("error " + err + " occurred at line " + line);
@@ -112,7 +112,7 @@
       document.querySelector("#unity-loading-bar").style.display = "block";
 
       var script = document.createElement("script");
-      script.src = loaderUrl; script.onerror = () => document.body.innerHTML="<p style=color:white>0.1.28-goblin 사냥 파일을 불러오지 못했습니다.</p>";
+      script.src = loaderUrl; script.onerror = () => document.body.innerHTML="<p style=color:white>0.1.29-goblin 사냥 파일을 불러오지 못했습니다.</p>";
       script.onload = () => {
         createUnityInstance(canvas, config, (progress) => {
           document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";

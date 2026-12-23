@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankOf,weaponBonus,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement} from './forest.js?v=cache048-enhwriter032';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement} from './forest.js?v=cache049-riskreaders033';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -12,7 +12,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.31-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.33-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -104,17 +104,19 @@ function ownOptions(id){
 // 0.1.32 SAFE enhancement writer (lobby only). One pending quote at a time; every purchase / upgrade
 // needs its own explicit confirmation; a stale quote is never retried or re-spent.
 let enhPending=null, enhShop=false, enhMsg='', enhConflict=false;
-const enhReason={gold:'금화 부족',stones:'강화석 부족',cap:'최대 +'+ENHANCE.maxRank+' · 더 높은 강화는 아직 없습니다',slot:'장신구는 강화할 수 없습니다',
+const enhReason={gold:'금화 부족',stones:'강화석 부족',cap:'안전 강화 최대 +'+ENHANCE.maxRank+' · +4 이상 강화 기능은 아직 없습니다',slot:'장신구 강화 기능은 아직 없습니다 (기존 기록 읽기만)',
   'stone-cap':'강화석 보유 한도 '+ENHANCE.maxStones+'개',owned:'보유 중인 장비가 아닙니다','lock-off':'잠금 기능 준비 중',rev:'강화 기록 한도',count:'구매 수량 오류',op:'알 수 없는 동작',
   character:'선택한 캐릭터가 바뀌었습니다',off:'강화 기능이 꺼져 있습니다',forged:'확인한 내용과 기록이 달라 실행하지 않았습니다 (소모 없음)',
   conflict:'다른 창에서 기록이 바뀌어 실행하지 않았습니다 (소모 없음) · 최신 기록을 다시 읽어 주세요.',
   weblocks:'이 브라우저에서 안전 잠금(Web Locks)을 쓸 수 없어 게스트 강화를 막았습니다 (소모 없음).',
   'invalid-enhance':'강화 기록 형식을 확인할 수 없어 중단했습니다 (기존 기록 유지).'};
 const reasonOf=r=>enhReason[r]||'실행하지 못했습니다 · 기존 기록은 그대로입니다.';
+// 0.1.33: weapon / armor / jewelry effect of a rank (jewelry has its own HP cap, never mixed with the armor cap).
 function enhEffect(item,rank){
-  const slot=enhanceSlot(item), base=slot==='weapon'&&catalog?catalog.stats[baseOf(item)]?.damage:undefined;
+  const slot=rankSlot(item), base=slot==='weapon'&&catalog?catalog.stats[baseOf(item)]?.damage:undefined;
   return slot==='weapon'?'기본 무기 피해 +'+(rank*ENHANCE.weaponPct)+'%'+(base!==undefined?' (+'+num(weaponBonus(base,rank))+')':''):
-    '최대 체력 +'+(rank*ENHANCE.armorHp)+' (방어구 합계 최대 +'+ENHANCE.armorCap+')';
+    enhanceSlot(item)?'최대 체력 +'+(rank*ENHANCE.armorHp)+' (방어구 합계 최대 +'+ENHANCE.armorCap+')':
+    '최대 체력 +'+(rank*ENHANCE.jewelHp)+' (장신구 합계 최대 +'+ENHANCE.jewelCap+', 방어구와 별도)';
 }
 // Actual equipped loadout (PvE) before/after the pending rank; an unequipped item changes nothing until worn.
 function enhLoadout(c,item,view,rank){
@@ -138,13 +140,16 @@ function enhConfirm(c,view){
 }
 // Selected item: rank, next stat and cost, upgrade + lock toggle (or the pending confirmation of this item).
 function enhanceLine(c,item,view,locked){
-  const slot=enhanceSlot(item), r=rankOf(view,item), base=c&&selected(session?.base);
+  const slot=enhanceSlot(item), rs=rankSlot(item), r=rankOf(view,item), base=c&&selected(session?.base);
   let html='<div class="enh" data-rank="'+r+'"'+(locked?' data-locked="1"':'')+'><p>';
-  if(!slot)html+='장신구는 강화 대상이 아닙니다';
+  // 0.1.33: existing ranks of every slot are shown (read); only weapon / armor +1..+3 can be upgraded (safe writer).
+  if(!rs)html+='강화 대상이 아닙니다';
+  else if(!slot)html+='강화 +'+r+(r?' · '+esc(enhEffect(item,r)):'')+'<br>장신구 강화 기능은 아직 없음 · 기존 기록만 적용 (한도 +'+ENHANCE.caps[rs]+')';
   else{
     const cost=enhanceCost(item,r);
     html+='강화 +'+r+(r?' · '+esc(enhEffect(item,r)):'')+(cost?'<br>다음 +'+(r+1)+': '+esc(enhEffect(item,r+1))+' · '+cost.gold+'G·강화석 '+cost.stones:
-      '<br>최대 +'+ENHANCE.maxRank+' · 더 높은 강화는 아직 없습니다');
+      '<br>안전 강화 최대 +'+ENHANCE.maxRank+' · +4 이상 강화 기능은 아직 없습니다')+
+      (ENHANCE.caps[rs]>ENHANCE.maxRank?' (기록 한도 +'+ENHANCE.caps[rs]+')':'');
   }
   html+=(locked?'<br>잠금 · 판매 불가':'')+'</p>';
   if(enhPending?.quote.item===item)return html+enhConfirm(c,view)+'</div>';
@@ -165,8 +170,8 @@ function enhShopPanel(c,view){
   const e=ENHANCE, p=e.proposal, cost=x=>x.gold.map((g,i)=>'+'+(i+1)+' '+g+'G·'+x.stones[i]+'개').join(' / ');
   return '<section id="enh-shop" class="enh-shop" aria-label="강화석 상점"><p><b>강화석 상점</b> · 금화 '+c.gold+' · 강화석 '+stones+'개 · 개당 '+ENH_SHOP.price+'G (게임 금화만)</p>'+
     (enhPending?.quote.op==='buy'?enhConfirm(c,view):'<div class="row">'+ENH_SHOP.packs.map(buy).join('')+'</div>')+
-    '<p class="rarity">무기 '+cost(p.weapon)+' · 상의·바지·신발 '+cost(p.armor)+' · 성공 100%, 하락·파괴 없음 · 최대 +'+e.maxRank+
-    ' (+4 이상은 아직 없음) · 장신구 제외 · 사냥에만 적용, 1대1 연습은 일반 능력치</p></section>';
+    '<p class="rarity">무기 '+cost(p.weapon)+' · 상의·바지·신발 '+cost(p.armor)+' · 성공 100%, 하락·파괴 없음 · 안전 강화 최대 +'+e.maxRank+
+    ' (+4 이상 강화 기능은 아직 없음) · 장신구 강화 없음 · 사냥에만 적용, 1대1 연습은 일반 능력치</p></section>';
 }
 // 상세보기 state: collapsed by default; kept only while the same item stays selected in the same tab.
 let detailOpen=false, detailKey=null;
@@ -272,12 +277,14 @@ function forestDrops(c){
     '<p class="rarity">추가 무작위 장비: 처치마다 '+pct(v3.repeatPpm/1e6)+' · 6개 부위 중 무작위 · 옵션('+esc(v3opts)+') 개수 = 등급</p>'+
     '<p class="rarity">'+v3grades+'</p>'+enhanceGuide();
 }
-// Published ENHANCE (manifest enhance031, unchanged) + the 0.1.32 static writer (ENHANCE_ACTIONS, lobby 가방·창고).
+// Published ENHANCE (manifest enhance031, 0.1.33 reader bounds) + the unchanged 0.1.32 safe writer (ENHANCE_ACTIONS, lobby 가방·창고).
+// No odds, no risky upgrade and no destruction exist in 0.1.33; the guide states only what is real.
 function enhanceGuide(){
   const e=ENHANCE, p=e.proposal, cost=x=>x.gold.map((g,i)=>'+'+(i+1)+' '+g+'G·강화석 '+x.stones[i]).join(' / ');
   return '<b>장비 강화 · '+esc(ENHANCE_RELEASE)+(ENHANCE_ACTIONS?' (가방·창고에서 강화)':' (읽기 전용)')+'</b>'+
-    '<p class="rarity">성공 100% · 하락·파괴 없음 · 최대 +'+e.maxRank+' (+4 이상은 아직 없음) · 장신구 제외 · 1대1 연습에는 적용되지 않음</p>'+
-    '<p class="rarity">무기: 단계마다 기본 무기 피해 +'+e.weaponPct+'% · 상의·바지·신발: 단계마다 최대 체력 +'+e.armorHp+' (합계 최대 +'+e.armorCap+')</p>'+
+    '<p class="rarity">성공 100% · 하락·파괴 없음 · 안전 강화 최대 +'+e.maxRank+' (+4 이상 강화 기능은 아직 없음) · 장신구 강화 없음(기존 기록 읽기만) · 1대1 연습에는 적용되지 않음</p>'+
+    '<p class="rarity">무기: 단계마다 기본 무기 피해 +'+e.weaponPct+'% (기록 한도 +'+e.caps.weapon+', 최대 +'+e.caps.weapon*e.weaponPct+'%) · 상의·바지·신발: 단계마다 최대 체력 +'+e.armorHp+
+    ' (각 +'+e.caps.torso+', 합계 최대 +'+e.armorCap+') · 목걸이·귀걸이·반지: 단계마다 최대 체력 +'+e.jewelHp+' (각 +'+e.caps.neck+', 장신구 합계 최대 +'+e.jewelCap+', 방어구와 별도)</p>'+
     '<p class="rarity">비용 무기 '+cost(p.weapon)+' · 방어구 '+cost(p.armor)+' · 강화석은 가방의 강화석 상점에서 금화 '+ENH_SHOP.price+'G에 구매 (드롭 없음)</p>';
 }
 
@@ -853,7 +860,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache047-enhreaders031';
+const BUILD_KEY='cache049-riskreaders033';
 function enter(){
   frozen=snapshot(session.base,selected(session).characterId);
   const c=selected(session.base);

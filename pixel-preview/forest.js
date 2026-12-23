@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.31-goblin';
+export const VERSION = '0.1.33-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -861,10 +861,25 @@ export function nodesLaunch(state,c){
 // it untouched and do not honor locks; entries of items they sold or characters they deleted become stale/orphan:
 // ignored by stats, pruned only on an explicit 0.1.31 roster write, and an orphan id is never inherited (enhance-orphan).
 // Minimum rollback target for a save holding locks: 0.1.31 (0.1.30 would let a locked item be sold).
-const ENH_ARMOR=freeze(['torso','legs','feet']);
+// ---- 0.1.33 RISK-ENHANCEMENT READER (foundation only: no risky roll, no destruction, no write of anything new) ----------
+// The record may now be {version:2,characters:{...}} (same keys, same entry shape {rev,stones,ranks,locks}): a durable
+// CLIENT fence for future risky state. version 1 stays exactly as 0.1.31/0.1.32 accepted it (weapon/torso/legs/feet 1..3,
+// no jewelry; a higher rank or a jewelry rank makes a v1 record invalid). version 2 allows weapon 1..10, torso/legs/feet
+// 1..3, neck/ears/ring 1..5 (ENHANCE.caps). 0.1.31/0.1.32 validators require version 1, so ANY v2 record (even the empty
+// marker {version:2,characters:{}}) makes their decode and merge fail closed: that is the point of the fence. Once v2 is
+// stored it is never downgraded or deleted by this client: the safe writer, merge and prune keep version 2 even when the
+// last entry / item / character is gone (a v1 record keeps 0.1.31 behavior: deleted when empty). 0.1.33 never CREATES v2
+// (absent / v1 stay absent / v1); only a future 0.1.34 risky writer may, atomically, before its first destructive attempt,
+// with exact revision CAS and never-reused seq numbers, and never for legacy fixed / starter gear. This is NOT server
+// enforcement: an old client that is not reloaded can still hold a v1 snapshot; only its next decode is fenced.
+// Minimum rollback target for any v2 record: 0.1.33. Effects: weapon +2% of the catalog BASE damage per rank (max +20%),
+// armor +1 max HP per rank (total cap 6), jewelry +1 max HP per rank (separate total cap 10); PvE only.
+const ENH_ARMOR=freeze(['torso','legs','feet']), ENH_JEWEL=freeze(['neck','ears','ring']);
 export const ENHANCE = freeze({version:1, key:'forestEnhance031', write:false, maxRank:3, weaponPct:2, armorHp:1, armorCap:6,
   maxStones:9999, maxBytes:8192, slots:freeze(['weapon',...ENH_ARMOR]),
-  proposal:freeze({weapon:freeze({gold:freeze([15,25,40]),stones:freeze([1,1,2])}),armor:freeze({gold:freeze([20,35,55]),stones:freeze([1,2,3])})})});
+  proposal:freeze({weapon:freeze({gold:freeze([15,25,40]),stones:freeze([1,1,2])}),armor:freeze({gold:freeze([20,35,55]),stones:freeze([1,2,3])})}),
+  records:freeze([1,2]), caps:freeze({weapon:10,torso:3,legs:3,feet:3,neck:5,ears:5,ring:5}), jewelHp:1, jewelCap:10,
+  maxWrapper:8192, risk:false});
 export const ENH_KEY=ENHANCE.key;
 const ENH_LIMIT=BAG_LIMIT+STORAGE_LIMIT;
 const enhanceEntries=hero=>Object.hasOwn(hero,ENH_KEY)?hero[ENH_KEY].characters:null;
@@ -872,13 +887,20 @@ const plain=x=>object(x)&&Object.getPrototypeOf(x)===Object.prototype;
 const safeKey=id=>typeof id==='string'&&!(id in Object.prototype);
 /** Enhanceable slot of an item id (weapon / torso / legs / feet), else null. */
 export const enhanceSlot=id=>ENHANCE.slots.includes(slotOf(id))?slotOf(id):null;
+/** 0.1.33: slot that may carry a (read) rank, including jewelry: weapon / torso / legs / feet / neck / ears / ring, else null. */
+export const rankSlot=id=>{const s=slotOf(id);return typeof s==='string'&&Object.hasOwn(ENHANCE.caps,s)?s:null};
+/** Largest valid rank of an id in a record of the given version (v1: safe slots 1..3; v2: ENHANCE.caps), 0 = none. */
+export const rankCap=(id,version)=>version===1?(enhanceSlot(id)?ENHANCE.maxRank:0):version===2&&rankSlot(id)?ENHANCE.caps[rankSlot(id)]:0;
+/** Stored record version of a decoded state: 0 absent, 1 or 2. */
+export const enhanceRecord=state=>Object.hasOwn(state.hero,ENH_KEY)?state.hero[ENH_KEY].version:0;
 /** Weapon bonus of one rank, from the catalog base damage only (same expression as ForestGame.EnhanceWeaponBonus). */
 export const weaponBonus=(baseDamage,rank)=>baseDamage*rank*ENHANCE.weaponPct/100;
 function validateEnhance(state){
   if(!Object.hasOwn(state.hero,ENH_KEY))return;
   try{
     const data=state.hero[ENH_KEY];
-    check(plain(data)&&Object.keys(data).length===2&&data.version===1&&plain(data.characters));
+    check(plain(data)&&Object.keys(data).length===2&&Object.hasOwn(data,'version')&&ENHANCE.records.includes(data.version)&&
+      Object.hasOwn(data,'characters')&&plain(data.characters));
     check(JSON.stringify(data).length<=ENHANCE.maxBytes);
     const list=Object.entries(data.characters);
     check(list.length<=3);
@@ -898,7 +920,7 @@ function validateEnhance(state){
         const t=parseLoot(x);
         return !!t&&t.number<=c.seq&&!numbers.has(t.number)&&(t.version===3||t.kind===c.job);
       };
-      for(const [x,r] of Object.entries(e.ranks)) check(fits(x)&&enhanceSlot(x)&&Number.isInteger(r)&&r>=1&&r<=ENHANCE.maxRank);
+      for(const [x,r] of Object.entries(e.ranks)) check(fits(x)&&Number.isInteger(r)&&r>=1&&r<=rankCap(x,data.version));
       check(e.locks.every(fits));
     }
   }catch{throw Error('invalid-enhance')}
@@ -917,25 +939,30 @@ export function enhanceView(state,c){
   const stale=Object.keys(e.ranks).length-Object.keys(ranks).length+e.locks.length-locks.length;
   return freeze({present:true,rev:e.rev,stones:e.stones,ranks:freeze(ranks),locks:freeze(locks),stale});
 }
-/** Rank 0..3 of an owned id in a view (0 when absent). */
+/** Rank 0..cap of an owned id in a view (0 when absent). */
 export const rankOf=(view,id)=>view&&Object.hasOwn(view.ranks,id)?view.ranks[id]:0;
-/** {damage,hp} added by the worn ranked items (rank 0 everywhere = exactly {damage:0,hp:0}). */
+/** {damage,hp} added by the worn ranked items (rank 0 everywhere = exactly {damage:0,hp:0}); armor and jewelry HP capped separately. */
 export function enhanceBonus(worn,ranks,catalog){
-  let damage=0,hp=0;
+  let damage=0,hp=0,jewel=0;
   if(!ranks)return {damage,hp};
   for(const id of worn){
     const r=Object.hasOwn(ranks,id)?ranks[id]:0;
     if(!r)continue;
-    const slot=enhanceSlot(id);
+    const slot=rankSlot(id);
     if(slot==='weapon')damage+=weaponBonus(catalog.stats[baseOf(id)].damage,r);
-    else if(slot)hp+=r*ENHANCE.armorHp;
+    else if(ENH_ARMOR.includes(slot))hp+=r*ENHANCE.armorHp;
+    else if(ENH_JEWEL.includes(slot))jewel+=r*ENHANCE.jewelHp;
   }
-  return {damage,hp:Math.min(ENHANCE.armorCap,hp)};
+  return {damage,hp:Math.min(ENHANCE.armorCap,hp)+Math.min(ENHANCE.jewelCap,jewel)};
 }
-/** Drops deleted characters' entries and ranks/locks of items no longer owned (rev+1). Untouched when nothing is stale. */
+/**
+ * Drops deleted characters' entries and ranks/locks of items no longer owned (rev+1). Untouched when nothing is stale.
+ * 0.1.33: the record version is kept; an emptied v2 record stays as the marker {version:2,characters:{}} (never deleted).
+ */
 function pruneEnhance(hero,roster){
   const entries=enhanceEntries(hero);
   if(!entries)return false;
+  const version=hero[ENH_KEY].version;
   let changed=false;
   const kept={};
   for(const [id,e] of Object.entries(entries)){
@@ -948,14 +975,15 @@ function pruneEnhance(hero,roster){
     else kept[id]=e;
   }
   if(!changed)return false;
-  if(Object.keys(kept).length)hero[ENH_KEY]={version:1,characters:kept};
+  if(Object.keys(kept).length||version===2)hero[ENH_KEY]={version,characters:kept};
   else delete hero[ENH_KEY];
   return true;
 }
 /**
  * Hunt launch payload for RiftForestEnhance (Unity), from the saved state when the hunt is entered:
  * '' = no entry (exact baseline); '{"version":1,"ranks":"id:r,...","locks":"id,..."}' with only owned items, ranks of
- * enhanceable slots, both sorted by id (ordinal); '{}' when anything does not check out (Unity rejects the load).
+ * rankable slots, both sorted by id (ordinal); '{}' when anything does not check out (Unity rejects the load).
+ * The wrapper is version 1 for both record versions (v2 only widens the rank bounds); at most ENHANCE.maxWrapper chars.
  */
 export function enhanceLaunch(state,c){
   try{
@@ -966,7 +994,9 @@ export function enhanceLaunch(state,c){
     if(!v.present)return '';
     const order=(a,b)=>a<b?-1:a>b?1:0;
     const ranks=Object.keys(v.ranks).sort(order).map(x=>x+':'+v.ranks[x]).join(',');
-    return JSON.stringify({version:1,ranks,locks:[...v.locks].sort(order).join(',')});
+    const text=JSON.stringify({version:1,ranks,locks:[...v.locks].sort(order).join(',')});
+    check(text.length<=ENHANCE.maxWrapper);
+    return text;
   }catch{return '{}'}
 }
 // ---- 0.1.32 static release: SAFE enhancement WRITER (lobby only) -------------------------------------------------
@@ -976,8 +1006,11 @@ export function enhanceLaunch(state,c){
 // is recomputed inside the transaction from the live record: the caller's quote must equal it exactly or nothing is
 // written. Ranks/locks/stones go only into the existing forestEnhance031 entry ({rev,stones,ranks,locks}); gold is
 // the roster character's own gold. Each action = exactly one debit / one rank / one rev.
-export const ENHANCE_RELEASE='0.1.32';
+// 0.1.33: unchanged writer (same prices, CAS, stone shop); a v2 record keeps version 2, absent / v1 never becomes v2;
+// jewelry and rank 4+ are never quoted (read only). ENH_RISK: no risky roll / destruction exists in this release.
+export const ENHANCE_RELEASE='0.1.33';
 export const ENHANCE_ACTIONS=true;
+export const ENH_RISK=false;
 export const ENH_SHOP=freeze({price:80,packs:freeze([1,5])});
 // 0.1.32 correction: independent lock/unlock writes are DISABLED. A free lock-only write changes only the
 // forestEnhance031 sibling (not the roster), and a historical 0.1.31 merge pins roster equality, not the exact
@@ -1057,7 +1090,8 @@ export function saveEnhancement(doc,base,quote){
   const entries={};
   for(const [id,e] of Object.entries(enhanceEntries(hero)??{}))put(entries,id,e);
   put(entries,c.characterId,{rev:q.quote.rev+1,stones,ranks,locks});
-  hero[ENH_KEY]={version:1,characters:entries};
+  const version=enhanceRecord(live)||1; // absent -> 1 (as 0.1.32), 1 -> 1, 2 -> 2: never created, never downgraded
+  hero[ENH_KEY]={version,characters:entries};
   if(q.quote.gold){
     // Only this character's stored gold changes; the raw stored roster is otherwise kept byte for byte.
     const raw=hero.forestRoster015, k=raw.characters.findIndex(x=>x?.characterId===c.characterId);
@@ -1069,7 +1103,7 @@ export function saveEnhancement(doc,base,quote){
   const result=envelope(doc,live,hero);
   const after=decode(result), a=after.roster.characters.find(x=>x.characterId===c.characterId);
   // Post-condition: exactly one debit, one rank/stone change (locks untouched), rev+1, nothing else in the roster.
-  check(a.gold===c.gold-q.quote.gold&&JSON.stringify({...a,gold:0})===JSON.stringify({...c,gold:0})&&
+  check(enhanceRecord(after)===version&&a.gold===c.gold-q.quote.gold&&JSON.stringify({...a,gold:0})===JSON.stringify({...c,gold:0})&&
     after.roster.characters.length===live.roster.characters.length&&
     after.roster.characters.every((x,i)=>x===a||JSON.stringify(x)===JSON.stringify(live.roster.characters[i])));
   return result;
@@ -1180,6 +1214,11 @@ export function merge(doc,base,next,guard) {
   // Anything else (another tab migrated or played first) is a conflict: reload, never reset twice.
   if (base.migrated && (live.revision!==base.revision || live.source!==base.source))
     throw Error('conflict');
+  // 0.1.33: with a v2 (risk-capable) record the roster write needs the exact revision it was computed from (a stale
+  // tab never overwrites, even when the roster happens to look the same again).
+  const record=enhanceRecord(live);
+  if (record===2 && live.revision!==base.revision)
+    throw Error('conflict');
   check(object(next) && next.schema===2 && JSON.stringify(next.reset017)===JSON.stringify(live.roster.reset017));
   guard?.(live.roster);
   // 0.1.32: a live lock of a kept character also holds inside the transaction (a stale tab cannot sell it).
@@ -1206,7 +1245,9 @@ export function merge(doc,base,next,guard) {
   if(enh&&next.characters.some(n=>Object.hasOwn(enh,n.characterId)&&!live.roster.characters.some(c=>c.characterId===n.characterId)))
     throw Error('enhance-orphan');
   pruneEnhance(updated,next);
-  return envelope(doc,live,updated);
+  const result=envelope(doc,live,updated);
+  if(record===2)check(enhanceRecord(decode(result))===2);
+  return result;
 }
 function prune(entries,roster){
   for(const id of Object.keys(entries))

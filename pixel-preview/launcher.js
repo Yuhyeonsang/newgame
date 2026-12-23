@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf} from './forest.js?v=cache051-risk035';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode} from './forest.js?v=cache052-menu036';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -196,8 +196,12 @@ function enhanceLine(c,item,view,locked){
     btns.push(q.ok?button('enhRisk','위험 강화 +'+(r+1)+' · 파괴 '+rc.odds[2]+'% · '+q.quote.gold+'G·강화석 '+q.quote.stones):
       '<button disabled aria-label="위험 강화 불가: '+esc(reasonOf(q.reason))+'">'+esc(reasonOf(q.reason))+'</button>');
   }
-  // Lock/unlock writes are disabled (existing saved locks stay and still block the sale).
-  if(saleValue(item)&&!locked)html+='<p class="enh-lock-off">잠금 기능 준비 중</p>';
+  // 0.1.36: free lock / unlock of an owned rolled item (exact-revision CAS, v2 fence; saveLock). Static gear never sells.
+  if(LOCK_WRITES036&&isInstance(item)&&base){
+    html+='<p id="lock-state" class="lock-state" data-locked="'+(locked?1:0)+'">'+(locked?'🔒 잠금 중 · 판매·일괄 판매·위험 강화 불가 · 안전 강화·보관·장착 가능':
+      '잠금 안 됨 · 잠그면 판매·일괄 판매·위험 강화에서 보호 (무료)')+'</p>';
+    btns.push('<button id="lockToggle" aria-pressed="'+locked+'">'+(locked?'잠금 해제 · 무료':'🔒 잠금 · 무료')+'</button>');
+  }
   return html+(btns.length?'<div class="row">'+btns.join('')+'</div>':'')+'</div>';
 }
 function enhShopPanel(c,view){
@@ -209,6 +213,116 @@ function enhShopPanel(c,view){
     (enhPending?.quote.op==='buy'?enhConfirm(c,view):'<div class="row">'+ENH_SHOP.packs.map(buy).join('')+'</div>')+
     '<p class="rarity">안전 강화: 무기 '+cost(p.weapon)+' · 상의·바지·신발 '+cost(p.armor)+' · 성공 100%, 하락·파괴 없음 · 최대 +'+e.maxRank+
     ' · 위험 강화(무작위 무기 +4~+'+e.caps.weapon+', 무작위 장신구 +1~+'+e.caps.neck+')는 장비를 선택해 확률·비용 확인 · 사냥에만 적용, 1대1 연습은 일반 능력치</p></section>';
+}
+// ---- 0.1.36 shop page: the real stone shop (enhShopPanel, same 80G quote/confirm), links into the real enhancement
+// sheet, and a separate bulk-sale panel (bulkQuote preview -> explicit confirm(s) -> saveBulkSale). Nothing duplicated.
+let bulkSrc=['bag'], bulkGr=[1], bulkPending=null, bulkMsg='', bulkConflict=false;
+const gradeLabel=g=>LOOT.grades[g-1].nameKo;
+const bulkReason={empty:'선택한 조건에 판매할 장비가 없습니다.',select:'판매할 위치와 등급을 하나 이상 고르세요.',
+  'gold-cap':'판매하면 금화 한도를 넘습니다 · 전부 판매하지 않았습니다 (부분 판매 없음).',character:'선택한 캐릭터가 바뀌었습니다.',
+  forged:'미리보기와 현재 기록이 달라 판매하지 않았습니다 (변경 없음) · 다시 미리보기 해 주세요.',
+  conflict:'다른 창에서 기록이 바뀌어 판매하지 않았습니다 (변경 없음) · 최신 기록을 다시 읽어 주세요.',
+  weblocks:'이 브라우저에서 안전 잠금(Web Locks)을 쓸 수 없어 게스트 일괄 판매를 막았습니다 (변경 없음).'};
+const skippedText=k=>'제외: 장착 '+k.equipped+' · 잠금 '+k.locked+' · 강화됨 '+k.ranked+' (강화된 장비는 개별 판매만) · 기본·고정 옵션 장비는 판매 대상 아님';
+function bulkPanel(c){
+  const p=bulkPending, q=p?.quote;
+  const toggle=(id,label,on)=>'<button id="'+id+'" class="chip" aria-pressed="'+on+'"'+(p?' disabled':'')+'>'+label+'</button>';
+  let html='<section id="bulk-sale" class="bulk" aria-labelledby="bulk-title"><h3 id="bulk-title">일괄 판매</h3>'+
+    '<p class="rarity">기본: 가방의 '+gradeLabel(1)+' 등급만 · 창고와 높은 등급은 직접 골라야 포함됩니다 · 장착·잠금·강화된 장비와 기본·고정 옵션 장비는 항상 제외</p>'+
+    '<div class="chips" role="group" aria-label="판매 위치">'+toggle('bulk-src-bag','가방',bulkSrc.includes('bag'))+toggle('bulk-src-storage','창고',bulkSrc.includes('storage'))+'</div>'+
+    '<div class="chips" role="group" aria-label="판매 등급">'+BULK_GRADES.map(g=>toggle('bulk-g'+g,'<span class="rar r-g'+g+'">'+gradeLabel(g)+'</span> '+LOOT.grades[g-1].sale+'G',bulkGr.includes(g))).join('')+'</div>';
+  if(bulkMsg)html+='<p class="enh-msg" role="status">'+esc(bulkMsg)+(bulkConflict?button('bulkReload','최신 기록 다시 읽기'):'')+'</p>';
+  if(!q)return html+'<div class="row">'+button('bulkPreview','판매 목록 미리보기',true)+'</div></section>';
+  const rare=q.items.filter(id=>(info(id)?.grade??0)>=3);
+  const where=id=>c.storage.includes(id)?'창고':'가방';
+  html+='<div id="bulk-preview" class="enh-confirm" role="alertdialog" aria-labelledby="bulk-sum"><p id="bulk-sum"><b>'+q.count+'개 판매 · +'+q.payout+'G</b> · 금화 '+q.goldBefore+' → '+(q.goldBefore+q.payout)+
+    '<br>위치 '+q.sources.map(x=>x==='bag'?'가방':'창고').join('·')+' · 등급 '+q.grades.map(gradeLabel).join('·')+'<br>'+esc(skippedText(p.skipped))+'</p>'+
+    '<ol id="bulk-list" class="bulk-list" aria-label="판매될 장비 '+q.count+'개" tabindex="0">'+q.items.map(id=>'<li data-id="'+esc(id)+'">'+nameSpan(id)+
+      ' <small class="rar '+rarityClass(id)+'">'+esc(gradeName(id))+'</small> <small>'+where(id)+'</small> <b>+'+saleValue(id)+'G</b></li>').join('')+'</ol>';
+  if(p.stage===2)html+='<p class="bulk-warn" role="alert"><b>두 번째 확인 · 레어·전설 '+rare.length+'개가 포함되어 있습니다:</b> '+rare.map(id=>esc(displayName(id))).join(', ')+
+    '<br>판매하면 되돌릴 수 없습니다.</p><div class="row">'+button('bulkNo','취소 · 판매 안 함')+button('bulkYes2','최종 판매 확정 · '+q.count+'개 +'+q.payout+'G',true)+'</div>';
+  else html+='<div class="row">'+button('bulkYes',(rare.length?'1차 확인 (레어·전설 포함) · ':'판매 확정 · ')+q.count+'개 +'+q.payout+'G',true)+button('bulkNo','취소')+'</div>';
+  return html+'</div></section>';
+}
+function shopPage(c){
+  const view=enhFor(c), all=[...c.bag,...c.storage].filter(id=>rankSlot(id));
+  const order=id=>(c.equipped.includes(id)?0:c.bag.includes(id)?1:2);
+  all.sort((a,b)=>order(a)-order(b)||rankOf(view,b)-rankOf(view,a));
+  const rows=all.map(id=>{
+    const lk=view?.locks.includes(id), w=c.equipped.includes(id)?'장착':c.bag.includes(id)?'가방':'창고';
+    return '<button class="enh-link '+rarityClass(id)+'" data-goenh="'+esc(id)+'">'+icon(id)+'<span>'+nameSpan(id)+' <small class="rar '+rarityClass(id)+'">'+esc(gradeName(id))+'</small>'+
+      '<small> '+w+(lk?' · 🔒':'')+'</small></span><small class="go">강화 ›</small></button>';
+  }).join('');
+  return '<h2>상점 · 강화</h2>'+
+    (enhMsg?'<p class="enh-msg" role="status">'+esc(enhMsg)+(enhConflict?button('enhReload','최신 기록 다시 읽기'):'')+'</p>':'')+
+    enhShopPanel(c,view)+
+    '<section class="enh-pick" aria-labelledby="enh-pick-title"><h3 id="enh-pick-title">장비 강화 · 잠금</h3>'+
+    '<p class="rarity">장비를 고르면 가방·창고의 실제 강화 화면이 열립니다 (안전 강화·위험 강화 확인, 잠금 전환).</p>'+
+    (rows?'<div class="enh-links" role="list">'+rows+'</div>':'<p>강화할 수 있는 장비가 없습니다.</p>')+'</section>'+
+    bulkPanel(c);
+}
+// ---- 0.1.36 drawer (☰): grouped navigation; legacy ids stay on the visible lobby / nav buttons, the drawer uses dr-*.
+let drawerOpen=false, drawerNav=null, drawerPopSkip=false;
+const DRAWER=[['홈·캐릭터',[['dr-home','home','로비 (홈)'],['dr-switch','people','캐릭터 선택']]],
+  ['장비',[['dr-info','torso_leather','장비·가방'],['dr-storage','home','창고']]],
+  ['성장',[['dr-skills','gs_basic','스킬 배치'],['dr-nodes','ring_copper','특성']]],
+  ['상점',[['dr-shop','coin','상점·강화·일괄 판매']]],
+  ['모험',[['dr-hunt','gs_basic','사냥터'],['dr-social','people','친구·1대1 연습']]]];
+const DRAWER_TO={'dr-home':'lobby','dr-switch':'select','dr-info':'info','dr-storage':'storage','dr-skills':'skills','dr-nodes':'nodes',
+  'dr-shop':'shop','dr-hunt':'maps','dr-social':'social'};
+const drawerCurrent=()=>page==='info'?(inStorage?'dr-storage':'dr-info'):page==='forest'?'dr-hunt':
+  Object.keys(DRAWER_TO).find(k=>DRAWER_TO[k]===page);
+function drawerHtml(){
+  const cur=drawerCurrent();
+  return '<div id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title"'+(drawerOpen?'':' hidden')+'>'+
+    '<button id="drawerScrim" class="drawer-scrim" tabindex="-1" aria-label="메뉴 닫기"></button>'+
+    '<div class="drawer-panel"><div class="drawer-head"><strong id="drawer-title">메뉴</strong><button id="drawerClose" aria-label="메뉴 닫기">✕</button></div>'+
+    DRAWER.map(([title,list])=>'<div class="drawer-group" role="group" aria-label="'+title+'"><small aria-hidden="true">'+title+'</small>'+
+      list.map(([id,ic,label])=>'<button id="'+id+'"'+(id===cur?' aria-current="page"':'')+'>'+icon(ic)+'<span>'+label+'</span></button>').join('')+'</div>').join('')+
+    '<small class="drawer-ver">로비 '+UI_RELEASE+' · 사냥 엔진 '+esc(VERSION)+'</small></div></div>';
+}
+function applyDrawer(){
+  const d=$('drawer');
+  if(!d)return;
+  d.hidden=!drawerOpen;
+  for(const el of document.querySelectorAll('article .scene,.game .profile,.game .content,.game nav'))el.inert=drawerOpen;
+  $('menu')?.setAttribute('aria-expanded',String(drawerOpen));
+}
+const drawerFocusables=()=>[...document.querySelectorAll('#drawer .drawer-panel button:not([disabled])')];
+function openDrawer(){
+  if(drawerOpen||!$('drawer'))return;
+  drawerOpen=true;
+  history.pushState({...history.state,drawer:true},'');
+  applyDrawer();
+  ($(drawerCurrent())??drawerFocusables()[0])?.focus();
+}
+function closeDrawer(){
+  if(!drawerOpen)return;
+  drawerOpen=false;applyDrawer();
+  if(history.state?.drawer){drawerPopSkip=true;history.back()}
+  $('menu')?.focus();
+}
+// Navigation from the drawer: pop its own history entry first, then go (popstate below runs `go`).
+function drawerGo(target){
+  drawerOpen=false;applyDrawer();
+  if(history.state?.drawer){drawerNav=target;history.back()}
+  else void go(target);
+}
+async function go(next){
+  const s=session;
+  if(!active(s)||!s.roster||frame||saving)return;
+  if(next==='skills'||next==='nodes'){
+    if(page===next)return;
+    saving=true;
+    try{if(!await flush(s)||!active(s)||frame)return}finally{saving=false}
+    render(next);return;
+  }
+  if(next==='storage'||next==='info'){
+    if(page!=='info')render('info');
+    inStorage=next==='storage';focusItem=null;detailOpen=false;detailKey=null;enhPending=null;
+    render();return;
+  }
+  render(next);
 }
 // 상세보기 state: collapsed by default; kept only while the same item stays selected in the same tab.
 let detailOpen=false, detailKey=null;
@@ -242,8 +356,13 @@ function inventory(c){
   const sale=!price||worn?'':locked?'<button disabled>잠금 · 판매 불가</button>':saleCapped(c,item)?'<button disabled>금화 한도 · 판매 불가</button>':
     button('sell',confirm?'판매 확정 +'+price+' 골드':'판매 '+price+' 골드',confirm);
   const roomBag=c.bag.length<BAG_LIMIT, roomStore=c.storage.length<STORAGE_LIMIT;
+  // 0.1.36 unequip: a nonweapon leaves its slot; a weapon only switches to the owned class starter (never weaponless).
+  const um=worn?unequipMode(c,item):null, starterName=nameOf(STARTER[c.job]);
+  const off=um==='slot'?button('unequip','장착 해제'):um==='starter'?button('unequip',esc(starterName)+'으로 교체 (무기 해제)'):
+    um==='starter-storage'?'<button disabled>'+esc(starterName)+'이 창고에 있음 · 가방으로 찾은 뒤 교체</button>':
+    um==='starter-missing'?'<button disabled>'+esc(starterName)+' 없음 · 무기 해제 불가</button>':'';
   const actions=inStorage?(roomBag?button('move','가방으로 찾기',true):'<button disabled>가방 가득</button>')+sale:
-    worn?'<button disabled>장착 중 · 보관·판매 불가</button>':
+    worn?off+'<button disabled>장착 중 · 보관·판매 불가</button>':
     button('equip',current?'교체':'장착',true)+(roomStore?button('move','창고에 맡기기'):'<button disabled>창고 가득</button>')+sale;
   const empty=!list.length?'<div class="detail">'+(inStorage?'창고가 비어 있습니다.<br>가방에서 미장착 장비를 골라 맡기세요.':'가방이 비어 있습니다.')+'</div>':'';
   let sheet='';
@@ -648,9 +767,11 @@ function render(next=page){
     physical=0; mode='pve'; weaponTab=selected(session).job==='gun'?'Gun':'Sword';
   }
   if(next==='nodes'&&page!==next)nodesEnter(session);
-  if(next!==page && page==='lobby' && ['skills','nodes','maps','select','info','social'].includes(next) && !history.state?.forestMenu)
+  if(next!==page && page==='lobby' && ['skills','nodes','maps','select','info','social','shop'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
   if(next==='info'&&page!==next){inStorage=false;focusItem=null;selling=null;detailOpen=false;detailKey=null;enhPending=null;enhShop=false;enhMsg='';enhConflict=false}
+  if(next==='shop'&&page!==next){enhPending=null;enhMsg='';enhConflict=false;bulkPending=null;bulkMsg='';bulkConflict=false}
+  if(next!==page)drawerOpen=false;
   page=next;
   document.querySelector('main').setAttribute('data-page',page);
   const s=session,c=selected(s),list=s?.roster?.characters;
@@ -678,9 +799,10 @@ function render(next=page){
       <p>중복확인은 ${s?.uid?'이 Google 계정':'이 브라우저의 게스트 기록'} 안의 캐릭터만 비교합니다(영문 대소문자 구분 없음). 다른 계정과의 중복은 아직 확인하지 않습니다. 생성 후 이름과 직업은 변경할 수 없습니다.</p>
       ${button('create','생성하고 입장',true)}</form>`+(c?button('switch','목록으로'):leave);break;
     case 'lobby':
-      html='<aside>'+button('switch',icon('people')+'캐릭터')+button('info',icon('torso_leather')+'장비')+button('skills',icon('gs_basic')+'스킬')+button('nodes',icon('ring_copper')+'특성')+'</aside>'+
-        '<div class="camp"><div class="badges">'+(c.equipped.map(id=>'<span class="'+rarityClass(id)+'" title="'+esc(displayName(id))+'">'+icon(id)+'<span class="sr">'+esc(displayName(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
-        button('hunt',icon('gs_basic')+'사냥터 선택  ›',true)+'</div>';break;
+      // 0.1.36: hero + one prominent hunt CTA; secondary destinations live in the ☰ drawer and the compact icon bar.
+      html='<div class="camp"><div class="badges" aria-label="장착 장비">'+(c.equipped.map(id=>'<span class="'+rarityClass(id)+'" title="'+esc(displayName(id))+'">'+icon(id)+'<span class="sr">'+esc(displayName(id))+'</span></span>').join('')||'장착 장비 없음')+'</div>'+
+        button('hunt',icon('gs_basic')+'사냥 출발  ›<small>고블린 숲</small>',true)+'</div>';break;
+    case 'shop':html=shopPage(c);break;
     case 'skills':html=presetMenu(c);break;
     case 'nodes':html=nodesMenu(c);break;
     case 'info':html=inventory(c);break;
@@ -700,16 +822,23 @@ function render(next=page){
       html='<h2>고블린 숲</h2>'+button('start','사냥 시작',true)+
         '<div class="forest-drops" role="region" aria-label="획득 장비" tabindex="0">'+forestSkills(c)+forestDrops(c)+'</div>'+back;break;
   }
-  const tab={skills:'home',nodes:'home',lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social'}[page];
+  const tab={skills:'home',nodes:'home',lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social',shop:'shop'}[page];
   document.querySelector('article').className=tab?'game':'';
   if(tab){
-    const profileBar='<div class="profile"><div><strong>'+esc(c.name)+'</strong> <b>Lv.'+c.level+'</b><small>'+jobs[c.job]+' · XP '+c.xp+'/'+nextXp(c.level)+'</small>'+
-      '<progress aria-label="경험치" value="'+c.xp+'" max="'+nextXp(c.level)+'"></progress></div><b>'+icon('coin')+c.gold+' 골드</b>'+leave+'</div>';
-    const nav=[['home','홈','home'],['info','가방·창고','torso_leather'],['hunt','사냥','gs_basic'],['social','소셜','people']];
-    html=profileBar+'<div class="content">'+html.replace(back,'')+'</div><nav>'+nav.map(([id,label,img])=>
-      '<button id="'+(page==='lobby'&&['hunt','info'].includes(id)?'tab-'+id:id)+'" aria-pressed="'+(tab===id)+'">'+icon(img)+label+'</button>').join('')+'</nav>';
+    const lo=catalog&&loadout(c,c.equipped,catalog,enhNow?.ranks);
+    const who='<strong>'+esc(c.name)+'</strong> <b>Lv.'+c.level+'</b><small>'+jobs[c.job]+(lo?' · 체력 '+num(lo.hp):'')+' · XP '+c.xp+'/'+nextXp(c.level)+'</small>'+
+      '<progress aria-label="경험치" value="'+c.xp+'" max="'+nextXp(c.level)+'"></progress>';
+    const profileBar='<div class="profile"><button id="menu" class="menu-btn" aria-label="메뉴 열기" aria-haspopup="dialog" aria-controls="drawer" aria-expanded="false">☰</button>'+
+      (page==='lobby'?'<button id="switch" class="who" aria-label="캐릭터 선택 · '+esc(c.name)+' Lv.'+c.level+'">'+who+'</button>':'<div class="who">'+who+'</div>')+
+      '<b>'+icon('coin')+c.gold+' 골드</b>'+leave+'</div>';
+    // Home keeps a compact icon bar (bag, skills, nodes, shop, social); other pages keep the 0.1.35 tab bar ids.
+    const nav=page==='lobby'?[['tab-info','가방','torso_leather'],['skills','스킬','gs_basic'],['nodes','특성','ring_copper'],['shop','상점','coin'],['social','소셜','people']]:
+      [['home','홈','home'],['info','가방·창고','torso_leather'],['hunt','사냥','gs_basic'],['social','소셜','people']];
+    html=profileBar+'<div class="content">'+html.replace(back,'')+'</div><nav aria-label="주요 메뉴">'+nav.map(([id,label,img])=>
+      '<button id="'+id+'" aria-pressed="'+(page!=='lobby'&&tab===id)+'">'+icon(img)+'<span>'+label+'</span></button>').join('')+'</nav>'+drawerHtml();
   }
   $('panel').innerHTML=html;
+  applyDrawer();
   if(page==='select')list.forEach((p,i)=>{
     const face=document.createElement('span');
     face.className='portrait';
@@ -778,12 +907,14 @@ async function open(uid){
 }
 
 /** One transaction: write `roster` if the stored roster still equals s.base, then adopt the stored result. */
-async function commit(s,roster,guard,preset,nodes,enh){
+async function commit(s,roster,guard,preset,nodes,enh,extra){
   try{
     const update=doc=>{
       if(!active(s))throw Error();
       // 0.1.32: pure; recomputed from the live doc on every (re)play. Only the error label is recorded.
       if(enh)try{return saveEnhancement(doc,enh.expected,enh.quote,enh.roll)}catch(e){enh.error=e?.message;throw e}
+      // 0.1.36 bulk sale / lock: pure transaction bodies (saveBulkSale / saveLock), same replay rules.
+      if(extra)try{return extra.run(doc)}catch(e){extra.error=e?.message;throw e}
       if(preset)return savePresets(doc,preset.expected,preset.id,preset.entry);
       if(nodes)try{return saveNodes(doc,nodes.expected,nodes.id,nodes.text)}catch(e){nodes.error=e?.message;throw e}
       return merge(doc,s.base,roster,guard);
@@ -797,10 +928,11 @@ async function commit(s,roster,guard,preset,nodes,enh){
         return value;
       };
       // 0.1.32 enhancement writes need a verified exclusive Web Lock (fail closed); other guest writes are unchanged.
-      if(enh){
-        if(!window.isSecureContext||typeof navigator.locks?.request!=='function'){enh.error='weblocks';throw Error('weblocks')}
+      const strict=enh||extra;
+      if(strict){
+        if(!window.isSecureContext||typeof navigator.locks?.request!=='function'){strict.error='weblocks';throw Error('weblocks')}
         doc=await navigator.locks.request(key,{mode:'exclusive'},lock=>{
-          if(!lock||lock.name!==key||lock.mode!=='exclusive'){enh.error='weblocks';throw Error('weblocks')}
+          if(!lock||lock.name!==key||lock.mode!=='exclusive'){strict.error='weblocks';throw Error('weblocks')}
           return write();
         });
       }
@@ -937,6 +1069,10 @@ async function home(){
   detach();s.leaving=false;render('lobby');
 }
 window.onpopstate=()=>{
+  // 0.1.36 drawer entry: navigation pops it first, a plain close pops it silently, system back just closes it.
+  if(drawerNav!==null){const n=drawerNav;drawerNav=null;void go(n);return}
+  if(drawerPopSkip){drawerPopSkip=false;if(!history.state?.drawer)return}
+  if(drawerOpen&&!history.state?.drawer){drawerOpen=false;applyDrawer();$('menu')?.focus();return}
   if(sheetPopSkip){sheetPopSkip=false;if(!history.state?.sheet)return}
   if(frame)void home();
   else if(page==='info'&&focusItem&&!history.state?.sheet&&active(session)&&session.roster)closeSheet();
@@ -1026,6 +1162,17 @@ document.addEventListener('pointerup',e=>{
 },true);
 // 특성 tablist: arrow/Home/End move focus to a sibling tab and open it (the click path keeps every guard).
 $('panel').onkeydown=e=>{
+  if(drawerOpen){
+    if(e.key==='Escape'){e.preventDefault();return closeDrawer()}
+    if(e.key==='Tab'){
+      const list=drawerFocusables(), i=list.indexOf(document.activeElement);
+      if(!list.length)return;
+      if(e.shiftKey&&i<=0){e.preventDefault();list.at(-1).focus()}
+      else if(!e.shiftKey&&(i<0||i===list.length-1)){e.preventDefault();list[0].focus()}
+    }
+    return;
+  }
+  if(e.key==='Escape'&&page==='shop'&&bulkPending&&!saving){e.preventDefault();bulkPending=null;bulkMsg='취소했습니다 · 판매 안 함';return rerenderInventory(()=>$('bulkPreview'))}
   if(e.key==='Escape'&&page==='info'&&focusItem&&!frame&&!saving){
     e.preventDefault();
     return history.state?.sheet?history.back():closeSheet();
@@ -1060,7 +1207,21 @@ $('panel').onclick=async e=>{
     return;
   }
   if(!active(s)||!s.roster)return;
+  if(id==='menu')return openDrawer();
+  if(id==='drawerClose'||id==='drawerScrim')return closeDrawer();
+  if(Object.hasOwn(DRAWER_TO,id))return drawerGo(DRAWER_TO[id]);
   if(page==='skills' && /^(pve|pvp|Sword|Gun|slot[0-3]|set[0-4]|defaults|saveSkills)$/.test(id))return editSkills(s,id);
+  if(page==='shop'){
+    if(target.dataset?.goenh){
+      // Into the existing real enhancement sheet of that owned item (no shop-side transaction).
+      const item=target.dataset.goenh, c=selected(s);
+      if(!c.bag.includes(item)&&!c.storage.includes(item))return;
+      render('info');inStorage=c.storage.includes(item);focusItem=item;
+      return rerenderInventory(()=>$('details'));
+    }
+    if(/^(enhBuy1|enhBuy5|enhYes|enhNo|enhReload)$/.test(id))return editEnhance(s,id);
+    if(/^(bulk-src-(bag|storage)|bulk-g[1-4]|bulkPreview|bulkYes|bulkYes2|bulkNo|bulkReload)$/.test(id))return editBulk(s,id);
+  }
   if(id==='dupcheck'&&page==='create'){
     const raw=$('name').value, problem=checkName(s,raw);
     nameCheck={value:raw,ok:!problem};
@@ -1132,6 +1293,7 @@ $('panel').onclick=async e=>{
     }
     if(id==='sheetClose')return history.state?.sheet?history.back():closeSheet();
     if(ENHANCE_ACTIONS&&/^(enhShop|enhBuy1|enhBuy5|enhUp|enhRisk|enhYes|enhYes2|enhNo|enhReload)$/.test(id))return editEnhance(s,id);
+    if(id==='lockToggle'&&focusItem)return editLock(s);
     if(id==='details'){
       selling=null;
       detailOpen=!detailOpen;
@@ -1151,8 +1313,12 @@ $('panel').onclick=async e=>{
     if(id==='equip'&&!inStorage&&equip(c,focusItem)){
       change(s,true);return rerenderInventory(()=>$('details'));
     }
+    // 0.1.36: same roster edit + normal merge as equip (no separate transaction, no bypass).
+    if(id==='unequip'&&!inStorage&&unequip(c,focusItem)){
+      change(s,true);return rerenderInventory(()=>$('equip')??$('details'));
+    }
   }
-  const next={'tab-hunt':'maps','tab-info':'info',social:'social',switch:'select',add:'create',home:'lobby',info:'info',hunt:'maps',forest:'forest'}[id];
+  const next={'tab-hunt':'maps','tab-info':'info',social:'social',switch:'select',add:'create',home:'lobby',info:'info',hunt:'maps',forest:'forest',shop:'shop'}[id];
   if(next)render(next);
 };
 
@@ -1166,7 +1332,7 @@ async function editEnhance(s,id){
   try{
     if(id==='enhReload'){
       const latest=decode(s.uid?await auth.read(s.uid):guestRead());
-      if(!active(s)||page!=='info')return;
+      if(!active(s)||(page!=='info'&&page!=='shop'))return;
       if(s.dirty||latest.migrated||latest.revision<s.base.revision)enhMsg='저장 대기 중인 변경이 있어 다시 읽지 않았습니다 · 페이지를 새로고침해 주세요.';
       else{s.base=latest;s.roster=structuredClone(latest.roster);s.error='';enhConflict=false;enhPending=null;enhMsg='최신 기록을 불러왔습니다.'}
       return;
@@ -1213,7 +1379,86 @@ async function editEnhance(s,id){
     enhPending=q.ok?{quote:q.quote,base:s.base,stage:1}:null;
     enhMsg=q.ok?'':reasonOf(q.reason);
   }catch(e){if(active(s)){enhPending=null;enhMsg=known2(e)||'최신 기록을 읽지 못했습니다 · 연결 확인 후 다시 시도하세요.'}}
-  finally{saving=false;if(active(s)&&page==='info'&&!frame)rerenderInventory(focus);else if(active(s))status()}
+  finally{saving=false;if(active(s)&&(page==='info'||page==='shop')&&!frame)rerenderInventory(focus);else if(active(s))status()}
+}
+
+// Shared guard of the 0.1.36 writers: flush, then the quote must come from the exact committed s.base (nothing pending).
+async function cleanBase(s){
+  if(!await flush(s)||!active(s))return false;
+  return !s.dirty&&JSON.stringify(s.roster)===JSON.stringify(s.base.roster);
+}
+async function runExtra(s,run){
+  const holder={run,error:undefined};
+  const ok=await commit(s,s.roster,null,null,null,null,holder);
+  if(ok&&active(s)&&!s.dirty)s.roster=structuredClone(s.base.roster);
+  if(!ok&&active(s)&&holder.error)s.error='';
+  return {ok,error:holder.error};
+}
+// 0.1.36 bulk sale: selection toggles clear any preview; preview = bulkQuote on s.base; one or two explicit confirms;
+// one transaction (saveBulkSale), never retried, never widened.
+async function editBulk(s,id){
+  const focus=()=>$(id)??$('bulkPreview')??$('bulkYes');
+  const flip=(list,x,all)=>{const on=list.includes(x),next=on?list.filter(y=>y!==x):[...list,x];return all.filter(y=>next.includes(y))};
+  if(id.startsWith('bulk-src-')){if(bulkPending)return;bulkSrc=flip(bulkSrc,id.slice(9),BULK_SOURCES);bulkMsg='';return rerenderInventory(focus)}
+  if(/^bulk-g[1-4]$/.test(id)){if(bulkPending)return;bulkGr=flip(bulkGr,Number(id.at(-1)),BULK_GRADES);bulkMsg='';return rerenderInventory(focus)}
+  if(id==='bulkNo'){bulkPending=null;bulkMsg='취소했습니다 · 판매 안 함 (변경 없음)';return rerenderInventory(()=>$('bulkPreview'))}
+  saving=true;
+  try{
+    if(id==='bulkReload'){
+      const latest=decode(s.uid?await auth.read(s.uid):guestRead());
+      if(!active(s)||page!=='shop')return;
+      if(s.dirty||latest.migrated||latest.revision<s.base.revision)bulkMsg='저장 대기 중인 변경이 있어 다시 읽지 않았습니다 · 페이지를 새로고침해 주세요.';
+      else{s.base=latest;s.roster=structuredClone(latest.roster);s.error='';bulkConflict=false;bulkPending=null;bulkMsg='최신 기록을 불러왔습니다.'}
+      return;
+    }
+    if(id==='bulkPreview'){
+      bulkPending=null;
+      if(!await cleanBase(s)){bulkMsg='저장 대기 중인 변경이 있어 미리보기할 수 없습니다 · 잠시 후 다시 시도하세요.';return}
+      const q=bulkQuote(s.base,selected(s.base),bulkSrc,bulkGr);
+      bulkPending=q.ok?{quote:Object.freeze({...q.quote}),skipped:q.skipped,base:s.base,stage:1}:null;
+      bulkMsg=q.ok?'':(bulkReason[q.reason]||'판매할 수 없습니다.')+(q.reason==='empty'?' '+skippedText(q.skipped):'');
+      return;
+    }
+    if(id==='bulkYes'||id==='bulkYes2'){
+      const p=bulkPending;bulkPending=null;
+      if(!p)return;
+      const rare=p.quote.items.some(x=>(info(x)?.grade??0)>=3);
+      // Rare / legend inside: the separate second confirmation (bulkYes2 only after the first bulkYes).
+      if(id==='bulkYes'&&p.stage!==1)return;
+      if(id==='bulkYes2'&&!(rare&&p.stage===2))return;
+      if(id==='bulkYes'&&rare){bulkPending={...p,stage:2};bulkMsg='';return}
+      if(!await cleanBase(s)||p.base!==s.base){bulkMsg='미리보기 뒤 기록이 바뀌어 판매하지 않았습니다 (변경 없음) · 다시 미리보기 해 주세요.';return}
+      const r=await runExtra(s,doc=>saveBulkSale(doc,p.base,p.quote));
+      if(!active(s))return;
+      if(!r.ok){bulkMsg=r.error?(bulkReason[r.error]||known2({message:r.error})||'판매하지 못했습니다 · 기존 기록은 그대로입니다.'):'저장하지 못했습니다 · 자동 재시도 없음. 최신 기록을 다시 읽어 확인해 주세요.';
+        bulkConflict=!r.error||r.error==='conflict'||r.error==='forged';return}
+      if(p.quote.items.includes(focusItem))focusItem=null;
+      bulkConflict=false;bulkMsg=p.quote.count+'개 판매 완료 · +'+p.quote.payout+'G';
+      return;
+    }
+  }catch(e){if(active(s)){bulkPending=null;bulkMsg=known2(e)||'최신 기록을 읽지 못했습니다 · 연결 확인 후 다시 시도하세요.'}}
+  finally{saving=false;if(active(s)&&page==='shop'&&!frame)rerenderInventory(focus);else if(active(s))status()}
+}
+// 0.1.36 free lock / unlock of the selected owned rolled item: one click, exact-revision transaction (saveLock).
+const lockReason={owned:'보유 중인 장비가 아닙니다',fixed:'기본·고정 옵션 장비는 판매되지 않아 잠글 필요가 없습니다',already:'이미 바뀐 상태입니다 · 최신 기록을 다시 읽어 주세요',
+  'lock-cap':'잠금 한도에 도달했습니다',rev:'강화 기록 한도',character:'선택한 캐릭터가 바뀌었습니다','lock-off':'잠금 기능이 꺼져 있습니다'};
+async function editLock(s){
+  saving=true;
+  const item=focusItem;
+  try{
+    if(!await cleanBase(s)){enhMsg='저장 대기 중인 변경이 있어 잠금을 바꾸지 않았습니다 · 잠시 후 다시 시도하세요.';return}
+    const c=selected(s.base), locked=!!enhanceView(s.base,c).locks.includes(item);
+    const q=lockQuote(s.base,c,locked?'unlock':'lock',item);
+    if(!q.ok){enhMsg=lockReason[q.reason]||reasonOf(q.reason);return}
+    const base=s.base, quote=Object.freeze({...q.quote});
+    const r=await runExtra(s,doc=>saveLock(doc,base,quote));
+    if(!active(s))return;
+    if(!r.ok){enhMsg=r.error?(lockReason[r.error]||reasonOf(r.error)):'저장하지 못했습니다 · 자동 재시도 없음. 최신 기록을 다시 읽어 확인해 주세요.';
+      enhConflict=!r.error||r.error==='conflict'||r.error==='forged';return}
+    enhConflict=false;
+    enhMsg=(quote.op==='lock'?'🔒 잠금 완료 · 판매·위험 강화에서 보호':'잠금 해제 완료')+' (무료) · '+displayName(item);
+  }catch(e){if(active(s))enhMsg=known2(e)||'최신 기록을 읽지 못했습니다 · 연결 확인 후 다시 시도하세요.'}
+  finally{saving=false;if(active(s)&&page==='info'&&!frame)rerenderInventory(()=>$('lockToggle'));else if(active(s))status()}
 }
 
 function failed(){

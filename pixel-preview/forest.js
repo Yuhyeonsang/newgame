@@ -1231,6 +1231,171 @@ export function saveEnhancement(doc,base,quote,roll){
     Object.entries(enhanceEntries(after.hero)).every(([id,e])=>id===c.characterId||JSON.stringify(e)===JSON.stringify(rawEntry(live,id))));
   return result;
 }
+// ---- 0.1.36 static lobby release: bulk sale, free lock/unlock, unequip (native, manifest, bridge unchanged) --------
+// UI_RELEASE labels the static lobby only; VERSION / BRIDGE / ENHANCE / ENHANCE_RELEASE stay the 0.1.35 agreement, and
+// enhanceQuote / saveEnhancement (buy / up / risk) are untouched. Both new writers are pure transaction bodies with exact
+// CAS on the document revision, the decoded roster, the record version and the character's raw forestEnhance031 entry,
+// and both ALWAYS leave the record as version 2 (created as {version:2,characters:{}} when absent, 1 -> 2, never
+// downgraded). Old-client fence: 0.1.31 / 0.1.32 validators accept only version 1, so their next decode fails closed;
+// 0.1.33 / 0.1.34 / 0.1.35 merge requires the exact revision on a v2 record (and re-checks live locks), and their
+// saveEnhancement requires the exact revision always, so a stale tab can neither resurrect sold items nor sell / risk an
+// item locked after it loaded. (Client-side rules only: a pre-0.1.31 client never knew locks; not server enforcement.)
+export const UI_RELEASE='0.1.36';
+export const LOCK_WRITES036=true;
+export const BULK_SOURCES=freeze(['bag','storage']);
+export const BULK_GRADES=freeze([1,2,3,4]);
+const ordinal=(a,b)=>a<b?-1:a>b?1:0;
+/** Canonical (table-ordered) copy of a non-empty duplicate-free selection, or null. */
+const canonical=(list,all)=>Array.isArray(list)&&list.length&&list.length<=all.length&&new Set(list).size===list.length&&
+  list.every(x=>all.includes(x))?all.filter(x=>list.includes(x)):null;
+const selectedOk=(state,c)=>object(state)&&object(state.roster)&&!state.migrated&&object(c)&&
+  state.roster.selectedId===c.characterId&&state.roster.characters.includes(c);
+/**
+ * Pure bulk-sale quote for the selected character: rolled instances only (static / fixed / starter gear never sells),
+ * from the chosen sources (bag, storage) and grades (1..4), never equipped, never locked, never ranked (a ranked item
+ * keeps its own explicit individual sale). Candidates sorted by source (bag, storage) then id (ordinal). Gold cap is
+ * all-or-none. {ok:true,quote,skipped} | {ok:false,reason,skipped}.
+ */
+export function bulkQuote(state,c,sources,grades){
+  const skipped={equipped:0,locked:0,ranked:0};
+  const no=reason=>({ok:false,reason,skipped});
+  if(!selectedOk(state,c))return no('character');
+  const src=canonical(sources,BULK_SOURCES), gr=canonical(grades,BULK_GRADES);
+  if(!src||!gr)return no('select');
+  const e=rawEntry(state,c.characterId), locks=new Set(e?e.locks:[]), ranks=e?e.ranks:{};
+  const items=[];
+  for(const source of src)for(const id of [...c[source]].sort(ordinal)){
+    const t=parseLoot(id);
+    if(!t||!gr.includes(t.grade)||!saleValue(id))continue;
+    if(c.equipped.includes(id))skipped.equipped++;
+    else if(locks.has(id))skipped.locked++;
+    else if(Object.hasOwn(ranks,id))skipped.ranked++;
+    else items.push(id);
+  }
+  if(!items.length)return no('empty');
+  const payout=items.reduce((n,id)=>n+saleValue(id),0);
+  if(!Number.isSafeInteger(payout)||c.gold>INT_MAX-payout)return no('gold-cap');
+  return {ok:true,skipped,quote:{op:'bulk',id:c.characterId,revision:state.revision,record:enhanceRecord(state),rev:e?e.rev:0,
+    goldBefore:c.gold,sources:src,grades:gr,items,count:items.length,payout}};
+}
+const SALE_KEYS=['op','id','revision','record','rev','goldBefore','sources','grades','items','count','payout'];
+const LOCK_KEYS=['op','id','revision','record','rev','item','locked'];
+const shaped=(q,keys)=>plain(q)&&Object.keys(q).length===keys.length&&keys.every(k=>Object.hasOwn(q,k));
+/** Shared exact CAS of the 0.1.36 writers. Returns the live decoded state and its selected character. */
+function exactLive(doc,base,quote){
+  const live=decode(doc);
+  if(live.migrated||!object(base)||base.migrated||live.revision!==base.revision||quote.revision!==live.revision||
+     JSON.stringify(live.roster)!==JSON.stringify(base.roster)||live.roster.selectedId!==quote.id||
+     enhanceRecord(live)!==enhanceRecord(base)||quote.record!==enhanceRecord(live)||
+     JSON.stringify(rawEntry(live,quote.id))!==JSON.stringify(rawEntry(base,quote.id)))
+    throw Error('conflict');
+  const c=live.roster.characters.find(x=>x.characterId===quote.id);
+  check(c);
+  return {live,c};
+}
+const putKey=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,configurable:true,writable:true});
+const copyEntries=hero=>{const out={};for(const [id,e] of Object.entries(enhanceEntries(hero)??{}))putKey(out,id,e);return out};
+/** Every hero sibling except the named ones, byte for byte equal between two decoded states. */
+const siblingsKept=(a,b,except)=>{
+  const keys=x=>Object.keys(x).filter(k=>!except.includes(k));
+  return JSON.stringify(keys(a))===JSON.stringify(keys(b))&&keys(a).every(k=>JSON.stringify(a[k])===JSON.stringify(b[k]));
+};
+/**
+ * Bulk-sale transaction body (pure; Firebase may replay it). Exact CAS, then the quote is recomputed from the live
+ * record and must equal the given one field for field (same sources, grades, exact candidate ids, count, payout): the
+ * list is never widened, shrunk or re-ordered. Atomically removes exactly those ids from that character's bag / storage
+ * and pays the payout once. No rank or lock is removed (none of the candidates has one); every other entry, character
+ * and hero sibling is the live one. The record is stored as version 2.
+ */
+export function saveBulkSale(doc,base,quote){
+  if(!shaped(quote,SALE_KEYS)||quote.op!=='bulk'||!Array.isArray(quote.items)||!Array.isArray(quote.sources)||!Array.isArray(quote.grades))
+    throw Error('forged');
+  const {live,c}=exactLive(doc,base,quote);
+  const q=bulkQuote(live,c,quote.sources,quote.grades);
+  if(!q.ok)throw Error(q.reason);
+  if(SALE_KEYS.some(k=>JSON.stringify(q.quote[k])!==JSON.stringify(quote[k])))throw Error('forged');
+  const gone=new Set(q.quote.items), hero=live.hero, raw=hero.forestRoster015;
+  const k=raw.characters.findIndex(x=>x?.characterId===c.characterId);
+  check(k>=0&&raw.characters[k].gold===c.gold&&gone.size===q.quote.items.length);
+  const rc=raw.characters[k], next={...rc,gold:c.gold+q.quote.payout,bag:rc.bag.filter(x=>!gone.has(x))};
+  if(Object.hasOwn(rc,'storage'))next.storage=rc.storage.filter(x=>!gone.has(x));
+  check(rc.bag.length-next.bag.length+(Object.hasOwn(rc,'storage')?rc.storage.length-next.storage.length:0)===gone.size);
+  const chars=raw.characters.slice();
+  chars[k]=next;
+  hero.forestRoster015={...raw,characters:chars};
+  const entries=copyEntries(hero);
+  hero[ENH_KEY]={version:2,characters:entries};
+  const result=envelope(doc,live,hero);
+  const after=decode(result), a=after.roster.characters.find(x=>x.characterId===c.characterId);
+  const expect={...c,gold:c.gold+q.quote.payout,bag:c.bag.filter(x=>!gone.has(x)),storage:c.storage.filter(x=>!gone.has(x))};
+  check(JSON.stringify(a)===JSON.stringify(expect)&&after.roster.selectedId===live.roster.selectedId&&
+    after.roster.characters.length===live.roster.characters.length&&
+    after.roster.characters.every((x,i)=>x===a||JSON.stringify(x)===JSON.stringify(live.roster.characters[i]))&&
+    enhanceRecord(after)===2&&JSON.stringify(enhanceEntries(after.hero))===JSON.stringify(enhanceEntries(decode(doc).hero)??{})&&
+    siblingsKept(after.hero,decode(doc).hero,['forestRoster015',ENH_KEY]));
+  return result;
+}
+/** Pure free lock / unlock quote of one owned ROLLED item of the selected character (equipped allowed). */
+export function lockQuote(state,c,op,item){
+  const no=reason=>({ok:false,reason});
+  if(!LOCK_WRITES036)return no('lock-off');
+  if(!selectedOk(state,c))return no('character');
+  if(op!=='lock'&&op!=='unlock')return no('op');
+  if(typeof item!=='string'||!safeKey(item)||!(c.bag.includes(item)||c.storage.includes(item)))return no('owned');
+  if(!isInstance(item))return no('fixed');
+  const e=rawEntry(state,c.characterId), locks=e?e.locks:[], rev=e?e.rev:0, locked=locks.includes(item);
+  if(rev>=INT_MAX)return no('rev');
+  if(op==='lock'?locked:!locked)return no('already');
+  if(op==='lock'&&locks.length>=ENH_LIMIT)return no('lock-cap');
+  return {ok:true,quote:{op,id:c.characterId,revision:state.revision,record:enhanceRecord(state),rev,item,locked}};
+}
+/**
+ * Lock / unlock transaction body (pure, no fee, no fallback). Exact CAS + recomputed quote, then only that character's
+ * entry changes: rev+1, the one id appended to / removed from locks; stones, ranks, gold and the roster are untouched.
+ * The entry is created when absent and kept (with locks:[]) when the last lock is removed; the record is version 2.
+ */
+export function saveLock(doc,base,quote){
+  if(!shaped(quote,LOCK_KEYS))throw Error('forged');
+  const {live,c}=exactLive(doc,base,quote);
+  const q=lockQuote(live,c,quote.op,quote.item);
+  if(!q.ok)throw Error(q.reason);
+  if(LOCK_KEYS.some(k=>q.quote[k]!==quote[k]))throw Error('forged');
+  const hero=live.hero, old=rawEntry(live,c.characterId), item=q.quote.item;
+  const ranks={};
+  for(const [x,r] of Object.entries(old?old.ranks:{}))putKey(ranks,x,r);
+  const before=old?old.locks:[];
+  const locks=q.quote.op==='lock'?[...before,item]:before.filter(x=>x!==item);
+  const entries=copyEntries(hero);
+  putKey(entries,c.characterId,{rev:q.quote.rev+1,stones:old?old.stones:0,ranks,locks});
+  hero[ENH_KEY]={version:2,characters:entries};
+  const result=envelope(doc,live,hero);
+  const after=decode(result), prior=decode(doc), ae=rawEntry(after,c.characterId);
+  check(JSON.stringify(after.roster)===JSON.stringify(live.roster)&&enhanceRecord(after)===2&&
+    ae.rev===q.quote.rev+1&&ae.stones===(old?old.stones:0)&&JSON.stringify(ae.ranks)===JSON.stringify(old?old.ranks:{})&&
+    ae.locks.includes(item)===(q.quote.op==='lock')&&ae.locks.length===before.length+(q.quote.op==='lock'?1:-1)&&
+    Object.entries(enhanceEntries(after.hero)).every(([id,e])=>id===c.characterId||JSON.stringify(e)===JSON.stringify(rawEntry(prior,id)))&&
+    siblingsKept(after.hero,prior.hero,[ENH_KEY]));
+  return result;
+}
+/**
+ * How the worn `id` can be taken off (lobby, then the normal roster merge): 'slot' = a nonweapon simply leaves its slot;
+ * 'starter' = a weapon is replaced by the owned class starter in the bag (never weaponless, nothing created or
+ * destroyed); 'starter-storage' / 'starter-missing' = not possible now; null = not worn, or it already is the starter.
+ */
+export function unequipMode(c,id){
+  if(!object(c)||!c.equipped.includes(id)||!c.bag.includes(id))return null;
+  if(slotOf(id)!=='weapon')return 'slot';
+  const starter=STARTER[c.job];
+  if(id===starter)return null;
+  return c.bag.includes(starter)?'starter':c.storage.includes(starter)?'starter-storage':'starter-missing';
+}
+/** Unequip (mutates c like equip): only the worn slot changes; bag, storage and every other slot stay. */
+export function unequip(c,id){
+  const mode=unequipMode(c,id);
+  if(mode==='slot'){c.equipped=c.equipped.filter(x=>x!==id);return true}
+  if(mode==='starter'){c.equipped=c.equipped.filter(x=>x!==id).concat(STARTER[c.job]);return true}
+  return false;
+}
 export function snapshot(state,id){
   const entries=state.hero.forestSkills019?.characters;
   const entry=entries&&Object.hasOwn(entries,id)?entries[id]:{};

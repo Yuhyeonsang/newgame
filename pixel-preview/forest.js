@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.34-goblin';
+export const VERSION = '0.1.35-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -709,7 +709,7 @@ export function loadout(c,worn,catalog,ranks){
   // 0.1.31 enhancement (reader): same grouping as Unity (weapon damage + (atk + bonus)); rank 0 / no ranks = exact old numbers.
   const e=enhanceBonus(worn,ranks,catalog);
   return {attack:w.damage+(sum('atk')+e.damage),interval:w.cooldown,rate:w.cooldown?1/w.cooldown:0,special:w.special,cdr,charge:w.charge,leech:Math.min(3,w.leech),
-    hp:20+Math.min(50,c.level-1)+sum('hp')+e.hp,def:sum('def'),speed:sum('speed'),range:w.range,knock:w.knock};
+    hp:20+Math.min(50,c.level-1)+sum('hp')+e.hp,def:sum('def')+e.def,speed:sum('speed'),range:w.range,knock:w.knock};
 }
 
 // ---- Roster codec ------------------------------------------------------------------------------
@@ -875,12 +875,27 @@ export function nodesLaunch(state,c){
 // Minimum rollback target for any v2 record: 0.1.33. Effects: weapon = catalog BASE damage x cumulative ENHANCE.weaponPct[rank]
 // (0.1.34: +10/20/30/40/52/64/77/92/108/126% for ranks 1..10; 0.1.31-0.1.33 were linear +2% per rank, max +20%),
 // armor +1 max HP per rank (total cap 6), jewelry +1 max HP per rank (separate total cap 10); PvE only.
+// ---- 0.1.35 distinct low-stat jewelry (PvE only; replaces the 0.1.33/0.1.34 flat +1 HP per rank, cap 10) ---------------
+// neck +2 max HP per rank; ears +1 defense and +1 max HP per rank; ring +(catalog BASE damage of the weapon in the same
+// worn set / ringDiv) attack per rank (greatsword base 3 -> +0.2, gun base 2 -> +0.1333...; no weapon worn -> 0, never a
+// fallback weapon) and +1 max HP per rank. Jewelry HP total capped at 15 (separate from the armor cap 6). Defense is not
+// capped and feeds the 0.1.34 overflow. Weapon curve and armor unchanged. Rank 0 / no record = exact old numbers.
+// ---- 0.1.35 RISK enhancement table (writer below; native stays a reader) ------------------------------------------------
+// riskTable.weapon.odds[k] = [success,maintain,destroy] % for the target rank k+4 (current rank k+3, rolled weapons only,
+// after the safe +3); riskTable.jewel.odds[k] = same for the target rank k+1 (rolled jewelry only). gold / stones = the
+// direct cost of that attempt, charged on every outcome.
 const ENH_ARMOR=freeze(['torso','legs','feet']), ENH_JEWEL=freeze(['neck','ears','ring']);
 export const ENHANCE = freeze({version:1, key:'forestEnhance031', write:false, maxRank:3, weaponPct:freeze([0,10,20,30,40,52,64,77,92,108,126]), armorHp:1, armorCap:6,
   maxStones:9999, maxBytes:8192, slots:freeze(['weapon',...ENH_ARMOR]),
   proposal:freeze({weapon:freeze({gold:freeze([15,25,40]),stones:freeze([1,1,2])}),armor:freeze({gold:freeze([20,35,55]),stones:freeze([1,2,3])})}),
-  records:freeze([1,2]), caps:freeze({weapon:10,torso:3,legs:3,feet:3,neck:5,ears:5,ring:5}), jewelHp:1, jewelCap:10,
-  maxWrapper:8192, risk:false});
+  records:freeze([1,2]), caps:freeze({weapon:10,torso:3,legs:3,feet:3,neck:5,ears:5,ring:5}),
+  jewelHp:freeze({neck:2,ears:1,ring:1}), jewelDef:freeze({neck:0,ears:1,ring:0}), ringDiv:15, jewelCap:15,
+  maxWrapper:8192, risk:true,
+  riskTable:freeze({
+    weapon:freeze({from:3,odds:freeze([[80,15,5],[75,18,7],[70,20,10],[65,22,13],[55,27,18],[45,32,23],[35,35,30]].map(freeze)),
+      gold:freeze([120,260,340,560,840,1220,1880]),stones:freeze([2,2,3,3,4,5,6])}),
+    jewel:freeze({from:0,odds:freeze([[85,10,5],[75,15,10],[65,20,15],[55,25,20],[45,30,25]].map(freeze)),
+      gold:freeze([90,135,210,320,500]),stones:freeze([1,2,2,3,4])})})});
 export const ENH_KEY=ENHANCE.key;
 const ENH_LIMIT=BAG_LIMIT+STORAGE_LIMIT;
 const enhanceEntries=hero=>Object.hasOwn(hero,ENH_KEY)?hero[ENH_KEY].characters:null;
@@ -962,19 +977,32 @@ export function enhanceView(state,c){
 }
 /** Rank 0..cap of an owned id in a view (0 when absent). */
 export const rankOf=(view,id)=>view&&Object.hasOwn(view.ranks,id)?view.ranks[id]:0;
-/** {damage,hp} added by the worn ranked items (rank 0 everywhere = exactly {damage:0,hp:0}); armor and jewelry HP capped separately. */
+/** 0.1.35 ring attack of a rank (= GfEnhance.RingBonus): weapon base damage x rank / ringDiv, 0 outside 1..caps.ring. */
+export const ringBonus=(weaponBase,rank)=>Number.isInteger(rank)&&rank>=1&&rank<=ENHANCE.caps.ring?weaponBase*rank/ENHANCE.ringDiv:0;
+/** 0.1.35 uncapped max HP of one jewelry rank (neck 2 / ears 1 / ring 1 per rank); 0 for other slots. */
+export const jewelHpOf=(slot,rank)=>ENH_JEWEL.includes(slot)&&Number.isInteger(rank)&&rank>=1&&rank<=ENHANCE.caps[slot]?rank*ENHANCE.jewelHp[slot]:0;
+/** 0.1.35 defense of one jewelry rank (ears +1 per rank). */
+export const jewelDefOf=(slot,rank)=>ENH_JEWEL.includes(slot)&&Number.isInteger(rank)&&rank>=1&&rank<=ENHANCE.caps[slot]?rank*ENHANCE.jewelDef[slot]:0;
+/**
+ * {damage,hp,def} added by the worn ranked items (rank 0 everywhere = exactly {damage:0,hp:0,def:0}); armor and jewelry
+ * HP capped separately. damage = weapon curve + ring (from the base of the weapon IN `worn`, 0 when none is worn).
+ */
 export function enhanceBonus(worn,ranks,catalog){
-  let damage=0,hp=0,jewel=0;
-  if(!ranks)return {damage,hp};
+  let damage=0,hp=0,jewel=0,def=0;
+  if(!ranks)return {damage,hp,def};
+  const wid=worn.find(id=>slotOf(id)==='weapon');
   for(const id of worn){
     const r=Object.hasOwn(ranks,id)?ranks[id]:0;
     if(!r)continue;
     const slot=rankSlot(id);
     if(slot==='weapon')damage+=weaponBonus(catalog.stats[baseOf(id)].damage,r);
     else if(ENH_ARMOR.includes(slot))hp+=r*ENHANCE.armorHp;
-    else if(ENH_JEWEL.includes(slot))jewel+=r*ENHANCE.jewelHp;
+    else if(ENH_JEWEL.includes(slot)){
+      jewel+=jewelHpOf(slot,r); def+=jewelDefOf(slot,r);
+      if(slot==='ring'&&wid!==undefined)damage+=ringBonus(catalog.stats[baseOf(wid)].damage,r);
+    }
   }
-  return {damage,hp:Math.min(ENHANCE.armorCap,hp)+Math.min(ENHANCE.jewelCap,jewel)};
+  return {damage,hp:Math.min(ENHANCE.armorCap,hp)+Math.min(ENHANCE.jewelCap,jewel),def};
 }
 /**
  * Drops deleted characters' entries and ranks/locks of items no longer owned (rev+1). Untouched when nothing is stale.
@@ -1028,23 +1056,58 @@ export function enhanceLaunch(state,c){
 // written. Ranks/locks/stones go only into the existing forestEnhance031 entry ({rev,stones,ranks,locks}); gold is
 // the roster character's own gold. Each action = exactly one debit / one rank / one rev.
 // 0.1.33: unchanged writer (same prices, CAS, stone shop); a v2 record keeps version 2, absent / v1 never becomes v2;
-// jewelry and rank 4+ are never quoted (read only). ENH_RISK: no risky roll / destruction exists in this release.
-export const ENHANCE_RELEASE='0.1.34';
+// jewelry and rank 4+ are never quoted by 'up' (0.1.35: only by the separate 'risk' op below).
+// 0.1.35 RISK writer (op 'risk'): rolled (instance) weapons +4..+10 after the safe +3, rolled jewelry +1..+5; never a
+// starter / fixed (static) item, a locked item or an equipped item (unequip first). The caller draws ONE unbiased roll
+// 0..99 (riskRoll, crypto.getRandomValues) after the explicit confirmations, outside the transaction; the immutable
+// {quote, roll} is bound to the exact revision, enhancement rev, selected character, item, rank and cost, and the pure
+// riskOutcome classifier gives the same result on every callback replay. Every outcome debits gold + stones atomically;
+// success = rank+1, maintain = rank kept, destroy = the item leaves bag/storage and its rank only. Any risk write stores
+// the record as version 2 (created if absent / v1, never downgraded): 0.1.31/0.1.32 fail closed on it, 0.1.33/0.1.34
+// merge only at the exact revision, so a stale tab cannot resurrect a destroyed item. Client-side rules only (no paid
+// currency, no server authority claim).
+export const ENHANCE_RELEASE='0.1.35';
 export const ENHANCE_ACTIONS=true;
-export const ENH_RISK=false;
+export const ENH_RISK=true;
 export const ENH_SHOP=freeze({price:80,packs:freeze([1,5])});
 // 0.1.32 correction: independent lock/unlock writes are DISABLED. A free lock-only write changes only the
 // forestEnhance031 sibling (not the roster), and a historical 0.1.31 merge pins roster equality, not the exact
 // revision, so a stale 0.1.31 tab could still sell an item locked after it loaded. Existing saved locks stay as they
 // are and keep blocking sales (031 reader / 032 merge guard); no client here creates or removes a lock.
 export const ENH_LOCK_WRITES=false;
-export const ENH_OPS=freeze(['buy','up']);
+export const ENH_OPS=freeze(['buy','up','risk']);
 /** Cost of the NEXT rank from `rank` (0..2): {gold,stones}; null at the cap or for a non-enhanceable slot. */
 export function enhanceCost(id,rank){
   const slot=enhanceSlot(id);
   if(!slot||!Number.isInteger(rank)||rank<0||rank>=ENHANCE.maxRank)return null;
   const p=ENHANCE.proposal[slot==='weapon'?'weapon':'armor'];
   return {gold:p.gold[rank],stones:p.stones[rank]};
+}
+/** 0.1.35: 'weapon' | 'jewel' for a ROLLED (instance) weapon / jewelry id, else null (starter, fixed, armor, unknown). */
+export const riskKind=id=>{
+  if(!isInstance(id))return null;
+  const s=rankSlot(id);
+  return s==='weapon'?'weapon':ENH_JEWEL.includes(s)?'jewel':null;
+};
+/** Risk attempt from the current rank of a kind: {gold,stones,odds:[success,maintain,destroy],target} or null. */
+export function riskCost(kind,rank){
+  const t=ENHANCE.riskTable[kind], k=t?rank-t.from:-1;
+  if(!t||!Number.isInteger(rank)||k<0||k>=t.odds.length)return null;
+  return {gold:t.gold[k],stones:t.stones[k],odds:t.odds[k],target:rank+1};
+}
+/** Pure classifier of one roll 0..99 for an attempt from `rank`: 'success' | 'maintain' | 'destroy' (null when invalid). */
+export function riskOutcome(kind,rank,roll){
+  const c=riskCost(kind,rank);
+  if(!c||!Number.isInteger(roll)||roll<0||roll>=100)return null;
+  return roll<c.odds[0]?'success':roll<c.odds[0]+c.odds[1]?'maintain':'destroy';
+}
+/**
+ * One unbiased roll 0..99 by rejection sampling over 32-bit words (limit = floor(2^32/100)*100). `fill` defaults to
+ * crypto.getRandomValues; a seeded fill is only for tests. Never called inside a transaction callback.
+ */
+export function riskRoll(fill=a=>globalThis.crypto.getRandomValues(a)){
+  const a=new Uint32Array(1), limit=4294967200;
+  for(;;){fill(a);if(a[0]<limit)return a[0]%100}
 }
 const rawEntry=(state,id)=>{const all=enhanceEntries(state.hero);return all&&Object.hasOwn(all,id)?all[id]:null};
 /**
@@ -1071,6 +1134,19 @@ export function enhanceQuote(state,c,op,arg){
   if(typeof arg!=='string'||!safeKey(arg)||!known(arg)||!(c.bag.includes(arg)||c.storage.includes(arg)))return no('owned');
   // A locked owned item may still be upgraded (safe, non-destructive); its lock is carried over unchanged.
   const rank=e&&Object.hasOwn(e.ranks,arg)?e.ranks[arg]:0;
+  if(op==='risk'){
+    if(!ENH_RISK)return no('off');
+    const kind=riskKind(arg);
+    if(!kind)return no(rankSlot(arg)==='weapon'||ENH_JEWEL.includes(rankSlot(arg))?'fixed':'slot');
+    if(c.equipped.includes(arg))return no('equipped');
+    if(e&&e.locks.includes(arg))return no('locked');
+    if(rank>=ENHANCE.caps[rankSlot(arg)])return no('cap');
+    const cost=riskCost(kind,rank);
+    if(!cost)return no('safe-first');
+    if(c.gold<cost.gold)return no('gold');
+    if(stones<cost.stones)return no('stones');
+    return {ok:true,quote:{...base,item:arg,count:0,rank,gold:cost.gold,stones:cost.stones}};
+  }
   if(!enhanceSlot(arg))return no('slot');
   const cost=enhanceCost(arg,rank);
   if(!cost)return no('cap');
@@ -1085,10 +1161,12 @@ const QUOTE_KEYS=['op','id','revision','rev','goldBefore','stonesBefore','item',
  * quote equals the given one field for field. Writes only that character's gold and its forestEnhance031 entry;
  * every other byte of the hero (unknown siblings, other entries, presets, nodes) is the live one.
  */
-export function saveEnhancement(doc,base,quote){
+export function saveEnhancement(doc,base,quote,roll){
   const live=decode(doc);
   if(!ENHANCE_ACTIONS)throw Error('off');
   if(!plain(quote)||Object.keys(quote).length!==QUOTE_KEYS.length||!QUOTE_KEYS.every(k=>Object.hasOwn(quote,k)))throw Error('forged');
+  // 0.1.35: a risk quote needs exactly one pre-drawn roll 0..99; buy / up never take one.
+  if(quote.op==='risk'?!(Number.isInteger(roll)&&roll>=0&&roll<100):roll!==undefined)throw Error('forged');
   if(live.migrated||!object(base)||live.revision!==base.revision||quote.revision!==live.revision||
      JSON.stringify(live.roster)!==JSON.stringify(base.roster)||live.roster.selectedId!==quote.id||
      JSON.stringify(rawEntry(live,quote.id))!==JSON.stringify(rawEntry(base,quote.id)))
@@ -1103,30 +1181,54 @@ export function saveEnhancement(doc,base,quote){
   for(const [x,r] of Object.entries(old?old.ranks:{}))put(ranks,x,r);
   const locks=old?[...old.locks]:[];
   let stones=old?old.stones:0;
+  const item=q.quote.item, outcome=q.quote.op==='risk'?riskOutcome(riskKind(item),q.quote.rank,roll):null;
   if(q.quote.op==='buy')stones+=q.quote.count;
-  else if(q.quote.op==='up'){stones-=q.quote.stones;put(ranks,q.quote.item,q.quote.rank+1)}
+  else if(q.quote.op==='up'){stones-=q.quote.stones;put(ranks,item,q.quote.rank+1)}
+  else if(q.quote.op==='risk'){
+    check(outcome);
+    stones-=q.quote.stones;
+    if(outcome==='success')put(ranks,item,q.quote.rank+1);
+    else if(outcome==='destroy')delete ranks[item];
+  }
   else throw Error('lock-off');
   check(JSON.stringify(locks)===JSON.stringify(old?old.locks:[]));
   check(Number.isInteger(stones)&&stones>=0&&stones<=ENHANCE.maxStones);
   const entries={};
   for(const [id,e] of Object.entries(enhanceEntries(hero)??{}))put(entries,id,e);
   put(entries,c.characterId,{rev:q.quote.rev+1,stones,ranks,locks});
-  const version=enhanceRecord(live)||1; // absent -> 1 (as 0.1.32), 1 -> 1, 2 -> 2: never created, never downgraded
+  // absent -> 1 (as 0.1.32), 1 -> 1, 2 -> 2 for buy / up; any risk action -> 2 (durable marker). Never downgraded.
+  const version=q.quote.op==='risk'?2:enhanceRecord(live)||1;
   hero[ENH_KEY]={version,characters:entries};
-  if(q.quote.gold){
-    // Only this character's stored gold changes; the raw stored roster is otherwise kept byte for byte.
+  const destroy=outcome==='destroy';
+  if(q.quote.gold||destroy){
+    // Only this character's stored gold (and, on destroy, the one bag / storage id) change; the rest is kept byte for byte.
     const raw=hero.forestRoster015, k=raw.characters.findIndex(x=>x?.characterId===c.characterId);
     check(k>=0&&raw.characters[k].gold===c.gold);
-    const chars=raw.characters.slice();
-    chars[k]={...raw.characters[k],gold:c.gold-q.quote.gold};
+    const chars=raw.characters.slice(), next={...raw.characters[k],gold:c.gold-q.quote.gold};
+    if(destroy){
+      check(!next.equipped.includes(item));
+      const from=next.bag.includes(item)?'bag':'storage';
+      check(next[from].filter(x=>x===item).length===1);
+      next[from]=next[from].filter(x=>x!==item);
+    }
+    chars[k]=next;
     hero.forestRoster015={...raw,characters:chars};
   }
   const result=envelope(doc,live,hero);
   const after=decode(result), a=after.roster.characters.find(x=>x.characterId===c.characterId);
-  // Post-condition: exactly one debit, one rank/stone change (locks untouched), rev+1, nothing else in the roster.
-  check(enhanceRecord(after)===version&&a.gold===c.gold-q.quote.gold&&JSON.stringify({...a,gold:0})===JSON.stringify({...c,gold:0})&&
+  // Post-condition: exactly one debit, one rank/stone change (locks untouched), rev+1, nothing else in the roster;
+  // destroy removes exactly that one owned, unequipped id and its rank (never another item, rank or lock).
+  const expect={...c,gold:a.gold,bag:destroy?c.bag.filter(x=>x!==item):c.bag,storage:destroy?c.storage.filter(x=>x!==item):c.storage};
+  const ae=rawEntry(after,c.characterId), keep=Object.entries(old?old.ranks:{}).filter(([x])=>x!==item);
+  check(enhanceRecord(after)===version&&a.gold===c.gold-q.quote.gold&&JSON.stringify(a)===JSON.stringify(expect)&&
     after.roster.characters.length===live.roster.characters.length&&
-    after.roster.characters.every((x,i)=>x===a||JSON.stringify(x)===JSON.stringify(live.roster.characters[i])));
+    after.roster.characters.every((x,i)=>x===a||JSON.stringify(x)===JSON.stringify(live.roster.characters[i]))&&
+    ae.rev===q.quote.rev+1&&JSON.stringify(ae.locks)===JSON.stringify(old?old.locks:[])&&
+    keep.every(([x,r])=>ae.ranks[x]===r)&&
+    (q.quote.op!=='risk'||(ae.stones===q.quote.stonesBefore-q.quote.stones&&
+      (outcome==='success'?ae.ranks[item]===q.quote.rank+1:outcome==='maintain'?(ae.ranks[item]??0)===q.quote.rank:!Object.hasOwn(ae.ranks,item))&&
+      Object.keys(ae.ranks).length===keep.length+(outcome==='destroy'||(outcome==='maintain'&&!q.quote.rank)?0:1)))&&
+    Object.entries(enhanceEntries(after.hero)).every(([id,e])=>id===c.characterId||JSON.stringify(e)===JSON.stringify(rawEntry(live,id))));
   return result;
 }
 export function snapshot(state,id){

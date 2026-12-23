@@ -98,9 +98,11 @@ function ownOptions(id){
 }
 // 상세보기 state: collapsed by default; kept only while the same item stays selected in the same tab.
 let detailOpen=false, detailKey=null;
+// 0.1.26 inventory sheet: nothing is selected until the user taps an item (focusItem null = sheet closed).
+// The selected item opens a compact sheet (name, grade, own options, actions, close); 상세보기 expands it.
 function inventory(c){
   const list=inStorage?c.storage:c.bag;
-  if(!list.includes(focusItem))focusItem=list[0];
+  if(!list.includes(focusItem))focusItem=null;
   const item=focusItem, owned=!!item, worn=owned&&c.equipped.includes(item);
   const key=owned?(inStorage?'s|':'b|')+item:null;
   if(key!==detailKey){detailOpen=false;detailKey=key}
@@ -129,7 +131,8 @@ function inventory(c){
   const actions=inStorage?(roomBag?button('move','가방으로 찾기',true):'<button disabled>가방 가득</button>')+sale:
     worn?'<button disabled>장착 중 · 보관·판매 불가</button>':
     button('equip',current?'교체':'장착',true)+(roomStore?button('move','창고에 맡기기'):'<button disabled>창고 가득</button>')+sale;
-  let detail='<div class="detail">창고가 비어 있습니다.<br>가방에서 미장착 장비를 골라 맡기세요.</div>';
+  const empty=!list.length?'<div class="detail">'+(inStorage?'창고가 비어 있습니다.<br>가방에서 미장착 장비를 골라 맡기세요.':'가방이 비어 있습니다.')+'</div>':'';
+  let sheet='';
   if(owned){
     // Collapsed: name, actions and the toggle only. Expanded: base, full current-vs-selected comparison, option deltas.
     let more='';
@@ -145,17 +148,24 @@ function inventory(c){
         (rows?'<table class="cmp"><thead><tr><th scope="col">능력치</th><th scope="col">현재</th><th scope="col">선택 시</th><th scope="col">차이</th></tr></thead><tbody>'+
           rows+'</tbody></table>':'<p class="values">능력치 정보를 불러올 수 없습니다.</p>');
     }
-    detail='<div class="detail"><strong>'+icon(item)+esc(slotLabel[slot])+' · '+nameSpan(item)+
-      ' <small class="rar '+rarityClass(item)+'">'+esc(gradeName(item))+'</small>'+(worn?' <small class="badge">장착</small>':'')+'</strong>'+
-      '<div class="row">'+actions+'</div>'+
+    // Head (pinned): slot · name · grade · 장착, 상세 toggle, close. Own rolled options. Body (scrolls on its own when
+    // expanded). Actions (pinned at the bottom of the sheet).
+    const opts=ownOptions(item);
+    sheet='<section id="item-sheet" class="pack inv-sheet'+(detailOpen?' open':'')+'" aria-labelledby="sheet-title"><div class="detail">'+
+      '<div class="sheet-head"><strong id="sheet-title">'+icon(item)+'<span class="sheet-slot">'+esc(slotLabel[slot])+' · </span>'+nameSpan(item)+
+      ' <small class="rar '+rarityClass(item)+'">'+esc(gradeName(item))+'</small>'+(worn?' <small class="badge">장착</small>':'')+
+      '<span class="sr"> · 선택한 장비</span></strong>'+
       '<button id="details" class="more-toggle" aria-expanded="'+detailOpen+'" aria-controls="item-more">'+(detailOpen?'상세 닫기 ▲':'상세보기 ▼')+'</button>'+
-      '<div id="item-more" class="more"'+(detailOpen?'':' hidden')+'>'+more+'</div></div>';
+      '<button id="sheetClose" class="sheet-close" aria-label="선택 닫기">✕</button></div>'+
+      (opts?'<div class="sheet-opts" aria-label="추가 옵션">'+opts+'</div>':'')+
+      '<div id="item-more" class="more" role="region" aria-label="상세 비교" tabindex="0"'+(detailOpen?'':' hidden')+'>'+more+'</div>'+
+      '<div class="row sheet-actions">'+actions+'</div></div></section>';
   }
-  return `<div class="rack">${cells.join('')}</div><div class="pack">
+  return `<div class="inv-body"><div class="rack">${cells.join('')}</div><div class="pack">
     <div class="row"><button id="bag" aria-pressed="${!inStorage}">가방 · ${c.bag.length}/${BAG_LIMIT}</button>
     <button id="storage" aria-pressed="${inStorage}">창고 · ${c.storage.length}/${STORAGE_LIMIT}</button></div>
-    ${owned?`<div class="grid list" role="group" aria-label="${inStorage?'창고':'가방'} 장비 목록">${tiles.join('')}</div>`:''}${detail}
-    </div>`;
+    ${list.length?`<div class="grid list" role="group" aria-label="${inStorage?'창고':'가방'} 장비 목록">${tiles.join('')}</div>`:''}${empty}
+    </div></div>${sheet}`;
 }
 
 const pct=v=>(Math.round(v*10000)/100)+'%';
@@ -505,7 +515,7 @@ function render(next=page){
   if(next==='nodes'&&page!==next)nodesEnter(session);
   if(next!==page && page==='lobby' && ['skills','nodes','maps','select','info','social'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
-  if(next==='info'&&page!==next){inStorage=false;focusItem=selected(session).bag[0];detailOpen=false;detailKey=null}
+  if(next==='info'&&page!==next){inStorage=false;focusItem=null;selling=null;detailOpen=false;detailKey=null}
   page=next;
   document.querySelector('main').setAttribute('data-page',page);
   const s=session,c=selected(s),list=s?.roster?.characters;
@@ -573,6 +583,20 @@ function render(next=page){
   });
   if($('google')) $('google').disabled=!ready;
   status();
+  sheetHistory();
+}
+// The open inventory sheet owns one history entry, so the system back button closes it (popstate below)
+// before it leaves the page. Closing it any other way (✕, tab switch, nav, sale/move) drops that entry again.
+let sheetPopSkip=false;
+const sheetOpen=()=>page==='info'&&!frame&&!!focusItem;
+function sheetHistory(){
+  if(sheetOpen()){if(!history.state?.sheet)history.pushState({...history.state,sheet:true},'')}
+  else if(history.state?.sheet){sheetPopSkip=true;history.back()}
+}
+function closeSheet(){
+  const id=focusItem;
+  focusItem=null;selling=null;detailOpen=false;detailKey=null;
+  rerenderInventory(()=>[...document.querySelectorAll('.grid [data-item]')].find(b=>b.dataset.item===id)??$(inStorage?'storage':'bag'));
 }
 
 // Terminal, idempotent PvP teardown: config is gone first, then the adapter is told to leave (same-origin only).
@@ -759,7 +783,9 @@ async function home(){
   detach();s.leaving=false;render('lobby');
 }
 window.onpopstate=()=>{
+  if(sheetPopSkip){sheetPopSkip=false;if(!history.state?.sheet)return}
   if(frame)void home();
+  else if(page==='info'&&focusItem&&!history.state?.sheet&&active(session)&&session.roster)closeSheet();
   else if(selected(session)&&page!=='lobby')render('lobby');
 };
 $('back').onclick=()=>history.state?.hunt?history.back():home();
@@ -813,14 +839,21 @@ let tabDown=null,tabTap=null;
 const TAB_SLOP=12,TAB_GHOST=800;
 function selectTab(id){inStorage=id==='storage';focusItem=null;detailOpen=false;detailKey=null;render()}
 // Re-render the inventory in place: keep the list and panel scroll positions, return focus without scrolling.
-function rerenderInventory(focus){
-  const grid=document.querySelector('.pack .grid'), content=document.querySelector('.content');
-  const gridTop=grid?.scrollTop, contentTop=content?.scrollTop;
+const scrollers=['.pack .grid','.content','.inv-body','#item-more'];
+function rerenderInventory(focus,reveal){
+  const tops=scrollers.map(q=>document.querySelector(q)?.scrollTop);
   render();
-  const g=document.querySelector('.pack .grid'), ct=document.querySelector('.content');
-  if(g&&gridTop!=null)g.scrollTop=gridTop;
-  if(ct&&contentTop!=null)ct.scrollTop=contentTop;
-  focus?.()?.focus?.({preventScroll:true});
+  scrollers.forEach((q,i)=>{const el=document.querySelector(q);if(el&&tops[i]!=null)el.scrollTop=tops[i]});
+  const el=focus?.();
+  el?.focus?.({preventScroll:true});
+  // Phone sheet layout: the sheet shrinks the list area, so bring the just-selected row back into the list's
+  // own view (only that scroller moves; the page and the sheet stay put).
+  const body=document.querySelector('.inv-body');
+  if(reveal&&el&&body&&body.scrollHeight>body.clientHeight&&el.getBoundingClientRect&&body.getBoundingClientRect){
+    const r=el.getBoundingClientRect(), b=body.getBoundingClientRect();
+    if(r.bottom>b.bottom)body.scrollTop+=r.bottom-b.bottom+4;
+    else if(r.top<b.top)body.scrollTop-=b.top-r.top+4;
+  }
 }
 const tabAt=(x,y)=>document.elementFromPoint?.(x,y)?.closest?.('#bag,#storage')?.id;
 $('panel').onpointerdown=e=>{
@@ -839,6 +872,10 @@ document.addEventListener('pointerup',e=>{
 },true);
 // 특성 tablist: arrow/Home/End move focus to a sibling tab and open it (the click path keeps every guard).
 $('panel').onkeydown=e=>{
+  if(e.key==='Escape'&&page==='info'&&focusItem&&!frame&&!saving){
+    e.preventDefault();
+    return history.state?.sheet?history.back():closeSheet();
+  }
   const id=e.target?.id;
   if(page!=='nodes'||!id?.startsWith?.('nodeTab-')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
   const ids=BRANCHES[nodeWeapon(selected(session).job)].map(([b])=>'nodeTab-'+b), i=ids.indexOf(id);
@@ -937,8 +974,9 @@ $('panel').onclick=async e=>{
       inStorage=c.storage.includes(focusItem);
       // No auto-scroll to the detail: the list stays where the user was.
       return rerenderInventory(()=>[...document.querySelectorAll('[data-item]')]
-        .find(b=>b.dataset.item===focusItem&&!!b.closest('.grid')===inList));
+        .find(b=>b.dataset.item===focusItem&&!!b.closest('.grid')===inList),true);
     }
+    if(id==='sheetClose')return history.state?.sheet?history.back():closeSheet();
     if(id==='details'){
       selling=null;
       detailOpen=!detailOpen;
@@ -946,17 +984,17 @@ $('panel').onclick=async e=>{
     }
     if(id==='sell'){
       // Explicit two-step sale of an unequipped rolled weapon. Static items have no sale button.
-      if(selling!==focusItem){selling=focusItem;return render()}
+      if(selling!==focusItem){selling=focusItem;return rerenderInventory(()=>$('sell'))}
       selling=null;
       if(sell(c,focusItem)){focusItem=null;change(s,true)}
-      return render();
+      return rerenderInventory(()=>$('sell')??$(inStorage?'storage':'bag'));
     }
     selling=null;
     if(id==='move'&&transfer(c,focusItem,!inStorage)){
-      focusItem=null;change(s,true);return render();
+      focusItem=null;change(s,true);return rerenderInventory(()=>$(inStorage?'storage':'bag'));
     }
     if(id==='equip'&&!inStorage&&equip(c,focusItem)){
-      change(s,true);return render();
+      change(s,true);return rerenderInventory(()=>$('details'));
     }
   }
   const next={'tab-hunt':'maps','tab-info':'info',social:'social',switch:'select',add:'create',home:'lobby',info:'info',hunt:'maps',forest:'forest'}[id];

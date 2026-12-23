@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.26-goblin';
+export const VERSION = '0.1.27-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -74,15 +74,17 @@ export const KEYS = 'acdhlm';
 // ---- 0.1.19 first-wave active skills (mirrors Assets/Scripts/Goblin/GfSkills.cs and manifest.skills) -----------
 // Display only: the launcher never runs or saves skills. Unlocks are by character level; the class follows the
 // actually worn weapon. Cooldowns use the same rolled c (특수/스킬 쿨다운) reduction as the special.
+/** Mirrors GfSkills.AllTargets: cap marker for every valid enemy in the area (균열참/낙성격/회류참/관통격 only). */
+const ALL_TARGETS = -1;
 const skill=(id,nameKo,kind,slot,level,cooldown,duration,events,mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo)=>
   freeze({id,nameKo,kind,slot,level,cooldown,duration,events:freeze(events),mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo});
 export const SKILLS = freeze([
-  skill('rift_cleave','균열참','greatsword',1,1,5,0.38,[0.21],1.5,4,1.15,2.6,0.08,0.2,0,0,'attack','','0.12초까지 1.3m, 0.5초 충전 시 2.6m · 놓을 때 이동 방향 또는 바라보는 방향으로 돌진하며 지나간 길에서 1.15m 안의 적 최대 4명을 벤다'),
-  skill('star_fall','낙성격','greatsword',2,3,10,0.78,[0.52],2.2,6,2.2,4,0.18,0.52,0,0,'attack','','0.12초까지 2m, 0.5초 충전 시 4m · 놓을 때 이동 방향 또는 바라보는 방향으로 도약 후 착지 지점 반경 2.2m 적 최대 6명을 내려친다'),
-  skill('whirl_cut','회류참','greatsword',3,5,12,1.2,[0.25,0.6,0.95],0.8,5,2.1,0,0,0,0.65,0,'attack','','65% 속도로 움직이며 반경 2.1m를 세 번 베어 매번 최대 5명을 타격'),
-  skill('break_shot','이탈사격','gun',1,1,8,0.48,[0.25,0.35],0.65,1,0,-2.2,0.05,0.22,0,30,'attack','gun_move','바라보는 반대쪽으로 2.2m 물러나며 앞으로 탄 2발 (각 1명 명중)'),
-  skill('rapid_fire','속사','gun',2,3,6,0.65,[0.1,0.22,0.34,0.46],0.8,2,0,0,0,0,0,34,'attack','','바라보는 방향으로 빠르게 4발 연사 (각 2명 관통)'),
-  skill('pierce_shot','관통격','gun',3,5,9,0.58,[0.27],2.2,5,0,0,0,0,0,40,'attack','','바라보는 방향으로 강한 탄 1발, 사거리 끝까지 5명 관통'),
+  skill('rift_cleave','균열참','greatsword',1,1,5,0.38,[0.21],1.5,ALL_TARGETS,1.5,2.6,0.08,0.2,0,0,'attack','','0.12초까지 1.3m, 0.5초 충전 시 2.6m · 놓을 때 이동 방향 또는 바라보는 방향으로 돌진하며 지나간 길 1.5m 범위 안의 모든 적을 벤다'),
+  skill('star_fall','낙성격','greatsword',2,3,10,0.78,[0.52],2.2,ALL_TARGETS,2.9,4,0.18,0.52,0,0,'attack','','0.12초까지 2m, 0.5초 충전 시 4m · 놓을 때 이동 방향 또는 바라보는 방향으로 도약 후 착지 지점 반경 2.9m 범위 안의 모든 적을 내려친다'),
+  skill('whirl_cut','회류참','greatsword',3,5,12,1.2,[0.25,0.6,0.95],0.8,ALL_TARGETS,2.75,0,0,0,0.65,0,'attack','','65% 속도로 움직이며 반경 2.75m를 세 번 베어 매번 범위 안의 모든 적을 타격'),
+  skill('break_shot','이탈사격','gun',1,1,8,0.48,[0.25,0.35],0.65,2,0,-2.2,0.05,0.22,0,30,'attack','gun_move','바라보는 반대쪽으로 2.2m 물러나며 앞으로 탄 2발 (각 2명 관통)'),
+  skill('rapid_fire','속사','gun',2,3,6,0.65,[0.1,0.22,0.34,0.46],0.8,3,0,0,0,0,0,34,'attack','','바라보는 방향으로 빠르게 4발 연사 (각 3명 관통)'),
+  skill('pierce_shot','관통격','gun',3,5,9,0.58,[0.27],2.2,ALL_TARGETS,0,0,0,0,0,40,'attack','','바라보는 방향으로 강한 탄 1발, 사거리 끝까지 관통 선 안의 모든 적 관통'),
   skill('guard_stance','수호태세','greatsword',4,1,7,0.62,[],0,0,0,0,0,0,0,0,'guard','','바라보는 방향으로 0.62초 막기: 받는 피해 절반(최소 1) · 첫 0.18초에 정면 근접 공격 1회 무효 → 0.9초 안에 다시 눌러 반격'),
   skill('emergency_roll','긴급 회피','gun',4,1,10,0.42,[],0,0,0,2.4,0.02,0.22,0,0,'dodge','gun_move','이동 방향(멈춰 있으면 바라보는 방향)으로 2.4m 미끄러지기 · 공격·무적 없음 · 이탈사격과 이동 잠금 공유')]);
 /** Manual counter of a perfect 수호태세 (no own cooldown, one per perfect guard). Mirrors GfSkills.Riposte. */

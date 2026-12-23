@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankOf,weaponBonus} from './forest.js?v=cache047-enhreaders031';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankOf,weaponBonus,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement} from './forest.js?v=cache048-enhwriter032';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -101,15 +101,72 @@ function ownOptions(id){
     '<span class="sr"> '+tierText[r.rank]+'</span></span>').join('');
   return info(id)?.rarity!=='common'?'<span class="opt fixed">고정 옵션</span>':'';
 }
-// 0.1.31 enhancement status of one item: rank effect, lock, stones. Read only: no enhance / lock / exchange button.
-function enhanceLine(item,view,locked){
-  const slot=enhanceSlot(item), r=rankOf(view,item);
-  const base=slot==='weapon'&&catalog?catalog.stats[baseOf(item)]?.damage:undefined;
-  const effect=!slot?'장신구는 강화 대상이 아닙니다':!r?'강화 +0':slot==='weapon'?
-    '강화 +'+r+' · 기본 무기 피해 +'+(r*ENHANCE.weaponPct)+'%'+(base!==undefined?' (+'+num(weaponBonus(base,r))+')':''):
-    '강화 +'+r+' · 최대 체력 +'+(r*ENHANCE.armorHp)+' (방어구 합계 최대 +'+ENHANCE.armorCap+')';
-  return '<p class="enh" data-rank="'+r+'"'+(locked?' data-locked="1"':'')+'>'+esc(effect)+(locked?' · 잠금(판매 불가)':'')+
-    ' · 강화석 '+(view?.stones??0)+'개 · 강화 기능 준비 중(읽기 전용)</p>';
+// 0.1.32 SAFE enhancement writer (lobby only). One pending quote at a time; every purchase / upgrade
+// needs its own explicit confirmation; a stale quote is never retried or re-spent.
+let enhPending=null, enhShop=false, enhMsg='', enhConflict=false;
+const enhReason={gold:'금화 부족',stones:'강화석 부족',cap:'최대 +'+ENHANCE.maxRank+' · 더 높은 강화는 아직 없습니다',slot:'장신구는 강화할 수 없습니다',
+  'stone-cap':'강화석 보유 한도 '+ENHANCE.maxStones+'개',owned:'보유 중인 장비가 아닙니다','lock-off':'잠금 기능 준비 중',rev:'강화 기록 한도',count:'구매 수량 오류',op:'알 수 없는 동작',
+  character:'선택한 캐릭터가 바뀌었습니다',off:'강화 기능이 꺼져 있습니다',forged:'확인한 내용과 기록이 달라 실행하지 않았습니다 (소모 없음)',
+  conflict:'다른 창에서 기록이 바뀌어 실행하지 않았습니다 (소모 없음) · 최신 기록을 다시 읽어 주세요.',
+  weblocks:'이 브라우저에서 안전 잠금(Web Locks)을 쓸 수 없어 게스트 강화를 막았습니다 (소모 없음).',
+  'invalid-enhance':'강화 기록 형식을 확인할 수 없어 중단했습니다 (기존 기록 유지).'};
+const reasonOf=r=>enhReason[r]||'실행하지 못했습니다 · 기존 기록은 그대로입니다.';
+function enhEffect(item,rank){
+  const slot=enhanceSlot(item), base=slot==='weapon'&&catalog?catalog.stats[baseOf(item)]?.damage:undefined;
+  return slot==='weapon'?'기본 무기 피해 +'+(rank*ENHANCE.weaponPct)+'%'+(base!==undefined?' (+'+num(weaponBonus(base,rank))+')':''):
+    '최대 체력 +'+(rank*ENHANCE.armorHp)+' (방어구 합계 최대 +'+ENHANCE.armorCap+')';
+}
+// Actual equipped loadout (PvE) before/after the pending rank; an unequipped item changes nothing until worn.
+function enhLoadout(c,item,view,rank){
+  if(!catalog)return '<span>능력치 정보를 불러오는 중입니다.</span>';
+  if(!c.equipped.includes(item))return '<span>장착 중이 아니라 현재 장착 능력치는 그대로입니다 (장착하면 적용).</span>';
+  const after={...view.ranks,[item]:rank};
+  const a=loadout(c,c.equipped,catalog,view.ranks), b=loadout(c,c.equipped,catalog,after);
+  if(!a||!b)return '';
+  return '<span>실제 장착 기준 · 공격 '+num(a.attack)+' → '+num(b.attack)+' · 최대 체력 '+num(a.hp)+' → '+num(b.hp)+
+    (a.hp===b.hp&&enhanceSlot(item)!=='weapon'?' (방어구 합계 한도)':'')+'</span>';
+}
+function enhConfirm(c,view){
+  const q=enhPending?.quote;
+  if(!q)return '';
+  const name=esc(displayName(q.item||''));
+  const text=q.op==='buy'?'강화석 '+q.count+'개 구매 · 금화 '+q.goldBefore+' → '+(q.goldBefore-q.gold)+' · 강화석 '+q.stonesBefore+' → '+(q.stonesBefore+q.count):
+    '<b>'+name+'</b> +'+q.rank+' → +'+(q.rank+1)+' · 금화 '+q.goldBefore+' → '+(q.goldBefore-q.gold)+' · 강화석 '+q.stonesBefore+' → '+(q.stonesBefore-q.stones)+
+      '<br>'+esc(enhEffect(q.item,q.rank+1))+' · 성공 100% · 하락·파괴 없음<br>'+enhLoadout(c,q.item,view,q.rank+1);
+  return '<div class="enh-confirm" role="alertdialog" aria-labelledby="enh-q"><p id="enh-q">'+text+'</p><div class="row">'+
+    button('enhYes',q.op==='buy'?'구매 확정 '+q.gold+'G':'강화 확정 '+q.gold+'G',true)+button('enhNo','취소')+'</div></div>';
+}
+// Selected item: rank, next stat and cost, upgrade + lock toggle (or the pending confirmation of this item).
+function enhanceLine(c,item,view,locked){
+  const slot=enhanceSlot(item), r=rankOf(view,item), base=c&&selected(session?.base);
+  let html='<div class="enh" data-rank="'+r+'"'+(locked?' data-locked="1"':'')+'><p>';
+  if(!slot)html+='장신구는 강화 대상이 아닙니다';
+  else{
+    const cost=enhanceCost(item,r);
+    html+='강화 +'+r+(r?' · '+esc(enhEffect(item,r)):'')+(cost?'<br>다음 +'+(r+1)+': '+esc(enhEffect(item,r+1))+' · '+cost.gold+'G·강화석 '+cost.stones:
+      '<br>최대 +'+ENHANCE.maxRank+' · 더 높은 강화는 아직 없습니다');
+  }
+  html+=(locked?'<br>잠금 · 판매 불가':'')+'</p>';
+  if(enhPending?.quote.item===item)return html+enhConfirm(c,view)+'</div>';
+  const btns=[];
+  if(slot&&base){
+    const q=enhanceQuote(session.base,base,'up',item);
+    btns.push(q.ok?button('enhUp','강화 +'+(r+1)+' · '+q.quote.gold+'G·강화석 '+q.quote.stones):
+      '<button disabled aria-label="강화 불가: '+esc(reasonOf(q.reason))+'">'+esc(q.reason==='cap'?'최대 +'+ENHANCE.maxRank:reasonOf(q.reason))+'</button>');
+  }
+  // Lock/unlock writes are disabled (existing saved locks stay and still block the sale).
+  if(saleValue(item)&&!locked)html+='<p class="enh-lock-off">잠금 기능 준비 중</p>';
+  return html+(btns.length?'<div class="row">'+btns.join('')+'</div>':'')+'</div>';
+}
+function enhShopPanel(c,view){
+  const stones=view?.stones??0, base=selected(session.base);
+  const buy=n=>{const q=enhanceQuote(session.base,base,'buy',n);
+    return q.ok?button('enhBuy'+n,n+'개 · '+n*ENH_SHOP.price+'G'):'<button disabled aria-label="'+n+'개 구매 불가: '+esc(reasonOf(q.reason))+'">'+n+'개 · '+esc(reasonOf(q.reason))+'</button>'};
+  const e=ENHANCE, p=e.proposal, cost=x=>x.gold.map((g,i)=>'+'+(i+1)+' '+g+'G·'+x.stones[i]+'개').join(' / ');
+  return '<section id="enh-shop" class="enh-shop" aria-label="강화석 상점"><p><b>강화석 상점</b> · 금화 '+c.gold+' · 강화석 '+stones+'개 · 개당 '+ENH_SHOP.price+'G (게임 금화만)</p>'+
+    (enhPending?.quote.op==='buy'?enhConfirm(c,view):'<div class="row">'+ENH_SHOP.packs.map(buy).join('')+'</div>')+
+    '<p class="rarity">무기 '+cost(p.weapon)+' · 상의·바지·신발 '+cost(p.armor)+' · 성공 100%, 하락·파괴 없음 · 최대 +'+e.maxRank+
+    ' (+4 이상은 아직 없음) · 장신구 제외 · 사냥에만 적용, 1대1 연습은 일반 능력치</p></section>';
 }
 // 상세보기 state: collapsed by default; kept only while the same item stays selected in the same tab.
 let detailOpen=false, detailKey=null;
@@ -172,13 +229,16 @@ function inventory(c){
       '<span class="sr"> · 선택한 장비</span></strong>'+
       '<button id="details" class="more-toggle" aria-expanded="'+detailOpen+'" aria-controls="item-more">'+(detailOpen?'상세 닫기 ▲':'상세보기 ▼')+'</button>'+
       '<button id="sheetClose" class="sheet-close" aria-label="선택 닫기">✕</button></div>'+
-      (opts?'<div class="sheet-opts" aria-label="추가 옵션">'+opts+'</div>':'')+enhanceLine(item,view,locked)+
+      (opts?'<div class="sheet-opts" aria-label="추가 옵션">'+opts+'</div>':'')+enhanceLine(c,item,view,locked)+
       '<div id="item-more" class="more" role="region" aria-label="상세 비교" tabindex="0"'+(detailOpen?'':' hidden')+'>'+more+'</div>'+
       '<div class="row sheet-actions">'+actions+'</div></div></section>';
   }
   return `<div class="inv-body"><div class="rack">${cells.join('')}</div><div class="pack">
     <div class="row"><button id="bag" aria-pressed="${!inStorage}">가방 · ${c.bag.length}/${BAG_LIMIT}</button>
-    <button id="storage" aria-pressed="${inStorage}">창고 · ${c.storage.length}/${STORAGE_LIMIT}</button></div>
+    <button id="storage" aria-pressed="${inStorage}">창고 · ${c.storage.length}/${STORAGE_LIMIT}</button>
+    ${ENHANCE_ACTIONS?`<button id="enhShop" aria-expanded="${enhShop}" aria-controls="enh-shop">강화석 ${view?.stones??0}</button>`:''}</div>
+    ${enhMsg?`<p class="enh-msg" role="status">${esc(enhMsg)}${enhConflict?button('enhReload','최신 기록 다시 읽기'):''}</p>`:''}
+    ${ENHANCE_ACTIONS&&enhShop?enhShopPanel(c,view):''}
     ${list.length?`<div class="grid list" role="group" aria-label="${inStorage?'창고':'가방'} 장비 목록">${tiles.join('')}</div>`:''}${empty}
     </div></div>${sheet}`;
 }
@@ -212,13 +272,13 @@ function forestDrops(c){
     '<p class="rarity">추가 무작위 장비: 처치마다 '+pct(v3.repeatPpm/1e6)+' · 6개 부위 중 무작위 · 옵션('+esc(v3opts)+') 개수 = 등급</p>'+
     '<p class="rarity">'+v3grades+'</p>'+enhanceGuide();
 }
-// 0.1.31: published ENHANCE (manifest enhance031). Reader only: shows existing ranks, the 0.1.32 costs are a proposal.
+// Published ENHANCE (manifest enhance031, unchanged) + the 0.1.32 static writer (ENHANCE_ACTIONS, lobby 가방·창고).
 function enhanceGuide(){
   const e=ENHANCE, p=e.proposal, cost=x=>x.gold.map((g,i)=>'+'+(i+1)+' '+g+'G·강화석 '+x.stones[i]).join(' / ');
-  return '<b>장비 강화 · 준비 중 (읽기 전용)</b>'+
-    '<p class="rarity">이미 있는 강화 단계만 적용 · 새 강화·잠금·재료 교환·소모 없음 · 1대1 연습에는 적용되지 않음</p>'+
-    '<p class="rarity">무기: 단계마다 기본 무기 피해 +'+e.weaponPct+'% · 상의·바지·신발: 단계마다 최대 체력 +'+e.armorHp+' (합계 최대 +'+e.armorCap+') · 장신구 없음 · 최대 +'+e.maxRank+'</p>'+
-    '<p class="rarity">예정 비용(미적용) 무기 '+cost(p.weapon)+' · 방어구 '+cost(p.armor)+' · 강화석 획득처는 추후 공개</p>';
+  return '<b>장비 강화 · '+esc(ENHANCE_RELEASE)+(ENHANCE_ACTIONS?' (가방·창고에서 강화)':' (읽기 전용)')+'</b>'+
+    '<p class="rarity">성공 100% · 하락·파괴 없음 · 최대 +'+e.maxRank+' (+4 이상은 아직 없음) · 장신구 제외 · 1대1 연습에는 적용되지 않음</p>'+
+    '<p class="rarity">무기: 단계마다 기본 무기 피해 +'+e.weaponPct+'% · 상의·바지·신발: 단계마다 최대 체력 +'+e.armorHp+' (합계 최대 +'+e.armorCap+')</p>'+
+    '<p class="rarity">비용 무기 '+cost(p.weapon)+' · 방어구 '+cost(p.armor)+' · 강화석은 가방의 강화석 상점에서 금화 '+ENH_SHOP.price+'G에 구매 (드롭 없음)</p>';
 }
 
 // 0.1.20 skills guide: from the compiled SKILLS table (equal to the Unity manifest), for the actually worn weapon.
@@ -469,7 +529,10 @@ const updateRequired='업데이트 필요 · 이 기록에 새 버전 장비가 
 const invalidNodes='특성 기록 형식이나 버전을 확인할 수 없어 열기·저장을 중단했습니다. 기존 기록은 그대로 유지됩니다.';
 const nodeOrphan='삭제된 캐릭터의 특성 기록과 ID가 겹쳐 저장을 중단했습니다. 기존 기록은 그대로 유지됩니다.';
 const known2=e=>e?.message==='invalid-presets'?invalidPresets:e?.message==='update-required'?updateRequired:
-  e?.message==='invalid-nodes'?invalidNodes:e?.message==='node-orphan'?nodeOrphan:'';
+  e?.message==='invalid-nodes'?invalidNodes:e?.message==='node-orphan'?nodeOrphan:
+  e?.message==='locked'?'잠긴 장비라 판매를 저장하지 않았습니다 (다른 창에서 잠금). 새로고침해 주세요 · 기존 기록은 그대로입니다.':
+  e?.message==='invalid-enhance'?enhReason['invalid-enhance']:
+  e?.message==='enhance-orphan'?'삭제된 캐릭터의 강화 기록과 ID가 겹쳐 저장을 중단했습니다. 기존 기록은 그대로입니다.':'';
 function status(){
   const s=session;
   $('retry').hidden=!s?.error;
@@ -537,7 +600,7 @@ function render(next=page){
   if(next==='nodes'&&page!==next)nodesEnter(session);
   if(next!==page && page==='lobby' && ['skills','nodes','maps','select','info','social'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
-  if(next==='info'&&page!==next){inStorage=false;focusItem=null;selling=null;detailOpen=false;detailKey=null}
+  if(next==='info'&&page!==next){inStorage=false;focusItem=null;selling=null;detailOpen=false;detailKey=null;enhPending=null;enhShop=false;enhMsg='';enhConflict=false}
   page=next;
   document.querySelector('main').setAttribute('data-page',page);
   const s=session,c=selected(s),list=s?.roster?.characters;
@@ -617,7 +680,7 @@ function sheetHistory(){
 }
 function closeSheet(){
   const id=focusItem;
-  focusItem=null;selling=null;detailOpen=false;detailKey=null;
+  focusItem=null;selling=null;detailOpen=false;detailKey=null;if(enhPending?.quote.op!=='buy')enhPending=null;
   rerenderInventory(()=>[...document.querySelectorAll('.grid [data-item]')].find(b=>b.dataset.item===id)??$(inStorage?'storage':'bag'));
 }
 
@@ -665,10 +728,12 @@ async function open(uid){
 }
 
 /** One transaction: write `roster` if the stored roster still equals s.base, then adopt the stored result. */
-async function commit(s,roster,guard,preset,nodes){
+async function commit(s,roster,guard,preset,nodes,enh){
   try{
     const update=doc=>{
       if(!active(s))throw Error();
+      // 0.1.32: pure; recomputed from the live doc on every (re)play. Only the error label is recorded.
+      if(enh)try{return saveEnhancement(doc,enh.expected,enh.quote)}catch(e){enh.error=e?.message;throw e}
       if(preset)return savePresets(doc,preset.expected,preset.id,preset.entry);
       if(nodes)try{return saveNodes(doc,nodes.expected,nodes.id,nodes.text)}catch(e){nodes.error=e?.message;throw e}
       return merge(doc,s.base,roster,guard);
@@ -681,7 +746,15 @@ async function commit(s,roster,guard,preset,nodes){
         localStorage.setItem(key,JSON.stringify(value));
         return value;
       };
-      doc=navigator.locks?await navigator.locks.request(key,write):write();
+      // 0.1.32 enhancement writes need a verified exclusive Web Lock (fail closed); other guest writes are unchanged.
+      if(enh){
+        if(!window.isSecureContext||typeof navigator.locks?.request!=='function'){enh.error='weblocks';throw Error('weblocks')}
+        doc=await navigator.locks.request(key,{mode:'exclusive'},lock=>{
+          if(!lock||lock.name!==key||lock.mode!=='exclusive'){enh.error='weblocks';throw Error('weblocks')}
+          return write();
+        });
+      }
+      else doc=navigator.locks?await navigator.locks.request(key,write):write();
     }
     if(!active(s))return false;
     s.base=decode(doc);
@@ -868,7 +941,7 @@ $('panel').oninput=e=>{
 // The browser's synthesized click right after is swallowed; mouse and keyboard keep using click.
 let tabDown=null,tabTap=null;
 const TAB_SLOP=12,TAB_GHOST=800;
-function selectTab(id){inStorage=id==='storage';focusItem=null;detailOpen=false;detailKey=null;render()}
+function selectTab(id){inStorage=id==='storage';focusItem=null;detailOpen=false;detailKey=null;enhPending=null;render()}
 // Re-render the inventory in place: keep the list and panel scroll positions, return focus without scrolling.
 const scrollers=['.pack .grid','.content','.inv-body','#item-more'];
 function rerenderInventory(focus,reveal){
@@ -999,7 +1072,7 @@ $('panel').onclick=async e=>{
     const c=selected(s);
     if(id==='bag'||id==='storage')return selectTab(id);
     if(target.dataset?.item){
-      if(focusItem!==target.dataset.item)selling=null;
+      if(focusItem!==target.dataset.item){selling=null;if(enhPending?.quote.op!=='buy')enhPending=null}
       focusItem=target.dataset.item;
       const inList=!!target.closest('.grid');
       inStorage=c.storage.includes(focusItem);
@@ -1008,6 +1081,7 @@ $('panel').onclick=async e=>{
         .find(b=>b.dataset.item===focusItem&&!!b.closest('.grid')===inList),true);
     }
     if(id==='sheetClose')return history.state?.sheet?history.back():closeSheet();
+    if(ENHANCE_ACTIONS&&/^(enhShop|enhBuy1|enhBuy5|enhUp|enhYes|enhNo|enhReload)$/.test(id))return editEnhance(s,id);
     if(id==='details'){
       selling=null;
       detailOpen=!detailOpen;
@@ -1031,6 +1105,52 @@ $('panel').onclick=async e=>{
   const next={'tab-hunt':'maps','tab-info':'info',social:'social',switch:'select',add:'create',home:'lobby',info:'info',hunt:'maps',forest:'forest'}[id];
   if(next)render(next);
 };
+
+// 0.1.32 enhancement actions. Ask: flush, then quote from the exact committed s.base. Confirm: the quote must still be
+// for this very s.base (no dirty state); one transaction, never retried; adopt the committed base + roster, then render.
+async function editEnhance(s,id){
+  const focus=()=>$('enhYes')??$(id)??$('enhShop');
+  if(id==='enhShop'){enhShop=!enhShop;if(enhPending?.quote.op==='buy')enhPending=null;return rerenderInventory(()=>$('enhShop'))}
+  if(id==='enhNo'){enhPending=null;enhMsg='취소했습니다 · 소모 없음';return rerenderInventory(()=>$('enhShop'))}
+  saving=true;
+  try{
+    if(id==='enhReload'){
+      const latest=decode(s.uid?await auth.read(s.uid):guestRead());
+      if(!active(s)||page!=='info')return;
+      if(s.dirty||latest.migrated||latest.revision<s.base.revision)enhMsg='저장 대기 중인 변경이 있어 다시 읽지 않았습니다 · 페이지를 새로고침해 주세요.';
+      else{s.base=latest;s.roster=structuredClone(latest.roster);s.error='';enhConflict=false;enhPending=null;enhMsg='최신 기록을 불러왔습니다.'}
+      return;
+    }
+    if(id==='enhYes'){
+      const p=enhPending;enhPending=null;
+      if(!p)return;
+      if(s.dirty&&!await flush(s))return;
+      if(!active(s))return;
+      if(p.base!==s.base||s.dirty||JSON.stringify(s.roster)!==JSON.stringify(s.base.roster)){enhMsg='확인 뒤 기록이 바뀌어 실행하지 않았습니다 (소모 없음) · 다시 확인해 주세요.';return}
+      const job={expected:p.base,quote:p.quote};
+      const ok=await commit(s,s.roster,null,null,null,job);
+      if(!active(s))return;
+      if(!ok){
+        if(job.error){s.error='';enhMsg=reasonOf(job.error);enhConflict=job.error==='conflict'||job.error==='forged'}
+        else{enhMsg='저장하지 못했습니다 · 자동 재시도 없음. 최신 기록을 다시 읽어 확인해 주세요.';enhConflict=true}
+        return;
+      }
+      if(!s.dirty)s.roster=structuredClone(s.base.roster);
+      const q=p.quote;
+      enhMsg=q.op==='buy'?'강화석 '+q.count+'개를 샀습니다 (-'+q.gold+'G)':displayName(q.item)+' 강화 완료 · 다음 사냥부터 적용';
+      enhConflict=false;
+      return;
+    }
+    if(!await flush(s)||!active(s))return;
+    if(s.dirty||JSON.stringify(s.roster)!==JSON.stringify(s.base.roster)){enhMsg='저장 대기 중인 변경이 있어 확인할 수 없습니다 · 잠시 후 다시 시도하세요.';return}
+    const base=selected(s.base), view=enhanceView(s.base,base), item=focusItem;
+    const op=id==='enhBuy1'||id==='enhBuy5'?'buy':'up';
+    const q=enhanceQuote(s.base,base,op,op==='buy'?Number(id.slice(6)):item);
+    enhPending=q.ok?{quote:q.quote,base:s.base}:null;
+    enhMsg=q.ok?'':reasonOf(q.reason);
+  }catch(e){if(active(s)){enhPending=null;enhMsg=known2(e)||'최신 기록을 읽지 못했습니다 · 연결 확인 후 다시 시도하세요.'}}
+  finally{saving=false;if(active(s)&&page==='info'&&!frame)rerenderInventory(focus);else if(active(s))status()}
+}
 
 function failed(){
   ready=false;

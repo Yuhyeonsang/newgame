@@ -502,3 +502,12 @@ p.rarity{font-size:12px;margin:2px 0;overflow-wrap:anywhere}
  .pack.inv-sheet .detail .sheet-actions button{flex-basis:72px;font-size:13px}
  .inv-sheet .sheet-opts{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));column-gap:6px}
 }
+/* 0.1.32 enhancement writer: compact sheet block, shop panel, confirmation */
+.enh{flex:none;font-size:12px;line-height:1.35;color:#ffe7b8}
+.enh p,.enh-shop p,.enh-msg{margin:2px 0}
+.enh[data-locked="1"] p{color:#ffd0a0}
+.enh .row,.enh-shop .row{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.enh .row button,.enh-shop .row button,.enh-msg button{flex:1 1 96px;width:auto;min-height:44px;padding:4px 8px;font-size:13px;line-height:1.2;white-space:normal}
+.enh-confirm{border:1px solid #f2bc75;border-radius:10px;padding:6px 8px;margin:4px 0;background:#2a2232}
+.enh-shop{flex:none;border:1px solid #596075;border-radius:10px;padding:6px 8px;margin:4px 0;font-size:12px;background:#151827}
+.enh-msg{flex:none;font-size:12px;color:#b8ffe9}

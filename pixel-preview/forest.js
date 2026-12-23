@@ -969,6 +969,111 @@ export function enhanceLaunch(state,c){
     return JSON.stringify({version:1,ranks,locks:[...v.locks].sort(order).join(',')});
   }catch{return '{}'}
 }
+// ---- 0.1.32 static release: SAFE enhancement WRITER (lobby only) -------------------------------------------------
+// VERSION and ENHANCE (write:false) stay exactly the 0.1.31 native/manifest agreement; the writer is a separate static
+// flag. Weapon / torso / legs / feet +1..+3 only, 100% success, nothing is ever destroyed, jewelry never. Costs are the
+// published ENHANCE.proposal; stones only from the in-game gold shop (ENH_SHOP, no real money, no drops). Every action
+// is recomputed inside the transaction from the live record: the caller's quote must equal it exactly or nothing is
+// written. Ranks/locks/stones go only into the existing forestEnhance031 entry ({rev,stones,ranks,locks}); gold is
+// the roster character's own gold. Each action = exactly one debit / one rank / one rev.
+export const ENHANCE_RELEASE='0.1.32';
+export const ENHANCE_ACTIONS=true;
+export const ENH_SHOP=freeze({price:80,packs:freeze([1,5])});
+// 0.1.32 correction: independent lock/unlock writes are DISABLED. A free lock-only write changes only the
+// forestEnhance031 sibling (not the roster), and a historical 0.1.31 merge pins roster equality, not the exact
+// revision, so a stale 0.1.31 tab could still sell an item locked after it loaded. Existing saved locks stay as they
+// are and keep blocking sales (031 reader / 032 merge guard); no client here creates or removes a lock.
+export const ENH_LOCK_WRITES=false;
+export const ENH_OPS=freeze(['buy','up']);
+/** Cost of the NEXT rank from `rank` (0..2): {gold,stones}; null at the cap or for a non-enhanceable slot. */
+export function enhanceCost(id,rank){
+  const slot=enhanceSlot(id);
+  if(!slot||!Number.isInteger(rank)||rank<0||rank>=ENHANCE.maxRank)return null;
+  const p=ENHANCE.proposal[slot==='weapon'?'weapon':'armor'];
+  return {gold:p.gold[rank],stones:p.stones[rank]};
+}
+const rawEntry=(state,id)=>{const all=enhanceEntries(state.hero);return all&&Object.hasOwn(all,id)?all[id]:null};
+/**
+ * Pure quote of one action for character c (must be the selected one) of a decoded state. Returns
+ * {ok:true,quote} with a canonical, plain quote, or {ok:false,reason}. arg = item id (up/lock/unlock) or count (buy).
+ */
+export function enhanceQuote(state,c,op,arg){
+  const no=reason=>({ok:false,reason});
+  if(!ENHANCE_ACTIONS)return no('off');
+  if(!object(state)||!object(state.roster)||state.migrated||!object(c)||state.roster.selectedId!==c.characterId||
+     !state.roster.characters.includes(c))return no('character');
+  if(op==='lock'||op==='unlock')return no('lock-off');
+  if(!ENH_OPS.includes(op))return no('op');
+  const e=rawEntry(state,c.characterId), rev=e?e.rev:0, stones=e?e.stones:0;
+  if(rev>=INT_MAX)return no('rev');
+  const base={op,id:c.characterId,revision:state.revision,rev,goldBefore:c.gold,stonesBefore:stones};
+  if(op==='buy'){
+    if(!ENH_SHOP.packs.includes(arg))return no('count');
+    const gold=arg*ENH_SHOP.price;
+    if(stones+arg>ENHANCE.maxStones)return no('stone-cap');
+    if(c.gold<gold)return no('gold');
+    return {ok:true,quote:{...base,item:'',count:arg,rank:0,gold,stones:0}};
+  }
+  if(typeof arg!=='string'||!safeKey(arg)||!known(arg)||!(c.bag.includes(arg)||c.storage.includes(arg)))return no('owned');
+  // A locked owned item may still be upgraded (safe, non-destructive); its lock is carried over unchanged.
+  const rank=e&&Object.hasOwn(e.ranks,arg)?e.ranks[arg]:0;
+  if(!enhanceSlot(arg))return no('slot');
+  const cost=enhanceCost(arg,rank);
+  if(!cost)return no('cap');
+  if(c.gold<cost.gold)return no('gold');
+  if(stones<cost.stones)return no('stones');
+  return {ok:true,quote:{...base,item:arg,count:0,rank,gold:cost.gold,stones:cost.stones}};
+}
+const QUOTE_KEYS=['op','id','revision','rev','goldBefore','stonesBefore','item','count','rank','gold','stones'];
+/**
+ * Transaction body (Firebase may replay it; pure: never mutates doc, base or quote). Conflict unless the live record
+ * has exactly the quoted revision, roster and enhancement entry, the character is still selected and the recomputed
+ * quote equals the given one field for field. Writes only that character's gold and its forestEnhance031 entry;
+ * every other byte of the hero (unknown siblings, other entries, presets, nodes) is the live one.
+ */
+export function saveEnhancement(doc,base,quote){
+  const live=decode(doc);
+  if(!ENHANCE_ACTIONS)throw Error('off');
+  if(!plain(quote)||Object.keys(quote).length!==QUOTE_KEYS.length||!QUOTE_KEYS.every(k=>Object.hasOwn(quote,k)))throw Error('forged');
+  if(live.migrated||!object(base)||live.revision!==base.revision||quote.revision!==live.revision||
+     JSON.stringify(live.roster)!==JSON.stringify(base.roster)||live.roster.selectedId!==quote.id||
+     JSON.stringify(rawEntry(live,quote.id))!==JSON.stringify(rawEntry(base,quote.id)))
+    throw Error('conflict');
+  const c=live.roster.characters.find(c=>c.characterId===quote.id);
+  const q=enhanceQuote(live,c,quote.op,quote.op==='buy'?quote.count:quote.item);
+  if(!q.ok)throw Error(q.reason);
+  if(QUOTE_KEYS.some(k=>q.quote[k]!==quote[k]))throw Error('forged');
+  const hero=live.hero, old=rawEntry(live,c.characterId);
+  check(Number.isSafeInteger(q.quote.gold)&&q.quote.gold>=0&&q.quote.gold<=c.gold);
+  const ranks={}, put=(o,k,v)=>Object.defineProperty(o,k,{value:v,enumerable:true,configurable:true,writable:true});
+  for(const [x,r] of Object.entries(old?old.ranks:{}))put(ranks,x,r);
+  const locks=old?[...old.locks]:[];
+  let stones=old?old.stones:0;
+  if(q.quote.op==='buy')stones+=q.quote.count;
+  else if(q.quote.op==='up'){stones-=q.quote.stones;put(ranks,q.quote.item,q.quote.rank+1)}
+  else throw Error('lock-off');
+  check(JSON.stringify(locks)===JSON.stringify(old?old.locks:[]));
+  check(Number.isInteger(stones)&&stones>=0&&stones<=ENHANCE.maxStones);
+  const entries={};
+  for(const [id,e] of Object.entries(enhanceEntries(hero)??{}))put(entries,id,e);
+  put(entries,c.characterId,{rev:q.quote.rev+1,stones,ranks,locks});
+  hero[ENH_KEY]={version:1,characters:entries};
+  if(q.quote.gold){
+    // Only this character's stored gold changes; the raw stored roster is otherwise kept byte for byte.
+    const raw=hero.forestRoster015, k=raw.characters.findIndex(x=>x?.characterId===c.characterId);
+    check(k>=0&&raw.characters[k].gold===c.gold);
+    const chars=raw.characters.slice();
+    chars[k]={...raw.characters[k],gold:c.gold-q.quote.gold};
+    hero.forestRoster015={...raw,characters:chars};
+  }
+  const result=envelope(doc,live,hero);
+  const after=decode(result), a=after.roster.characters.find(x=>x.characterId===c.characterId);
+  // Post-condition: exactly one debit, one rank/stone change (locks untouched), rev+1, nothing else in the roster.
+  check(a.gold===c.gold-q.quote.gold&&JSON.stringify({...a,gold:0})===JSON.stringify({...c,gold:0})&&
+    after.roster.characters.length===live.roster.characters.length&&
+    after.roster.characters.every((x,i)=>x===a||JSON.stringify(x)===JSON.stringify(live.roster.characters[i])));
+  return result;
+}
 export function snapshot(state,id){
   const entries=state.hero.forestSkills019?.characters;
   const entry=entries&&Object.hasOwn(entries,id)?entries[id]:{};
@@ -1077,6 +1182,14 @@ export function merge(doc,base,next,guard) {
     throw Error('conflict');
   check(object(next) && next.schema===2 && JSON.stringify(next.reset017)===JSON.stringify(live.roster.reset017));
   guard?.(live.roster);
+  // 0.1.32: a live lock of a kept character also holds inside the transaction (a stale tab cannot sell it).
+  const liveEnh=enhanceEntries(live.hero);
+  if(liveEnh)for(const n of next.characters){
+    const was=live.roster.characters.find(c=>c.characterId===n.characterId);
+    const e=was&&Object.hasOwn(liveEnh,was.characterId)?liveEnh[was.characterId]:null;
+    if(e&&e.locks.some(x=>(was.bag.includes(x)||was.storage.includes(x))&&!n.bag.includes(x)&&!n.storage.includes(x)))
+      throw Error('locked');
+  }
   check(Number.isSafeInteger(live.revision+1));
   const updated={...live.hero,forestRoster015:next};
   const deleted=live.roster.characters.some(c=>!next.characters.some(n=>n.characterId===c.characterId));

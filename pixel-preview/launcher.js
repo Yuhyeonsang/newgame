@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode} from './forest.js?v=cache052-menu036';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode} from './forest.js?v=cache053-challenge037';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -12,7 +12,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.35-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.37-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -819,7 +819,10 @@ function render(next=page){
         <div class="row"><button disabled>친구 · 준비 중</button><button disabled>파티 · 준비 중</button></div>`;break;
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
+      // 0.1.37: ordinary hunt (unchanged) or the optional deep challenge; recommendation only, never a level gate.
       html='<h2>고블린 숲</h2>'+button('start','사냥 시작',true)+
+        button('startDeep','고블린 숲 심층 도전  ›<small>권장 Lv.'+DEEP.recommendLevel+(c.level<DEEP.recommendLevel?' · 현재 Lv.'+c.level+' (입장 가능)':'')+
+          ' · '+DEEP.captainAt/60+'분 고블린 대장 · 대장 처치 후 '+DEEP.kingAt/60+'분부터 고블린 왕 · 처치 보상은 일반 고블린과 같음 · 기록 저장 없음</small>')+
         '<div class="forest-drops" role="region" aria-label="획득 장비" tabindex="0">'+forestSkills(c)+forestDrops(c)+'</div>'+back;break;
   }
   const tab={skills:'home',nodes:'home',lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social',shop:'shop'}[page];
@@ -872,7 +875,7 @@ function leavePvp(f){
 }
 function detach(){
   if(frameMode==='pvp')leavePvp(frame);
-  pvpConfig=null; frameMode=null; nodesFrozen=null; enhanceFrozen=null;
+  pvpConfig=null; frameMode=null; nodesFrozen=null; enhanceFrozen=null; challengeFrozen=null;
   frame?.remove(); frame=null;
   document.body.classList.remove('play');
   document.querySelector('main').hidden=false;
@@ -975,7 +978,7 @@ async function flush(s){
   return ok;
 }
 
-let frozen, nodesFrozen=null, enhanceFrozen=null;
+let frozen, nodesFrozen=null, enhanceFrozen=null, challengeFrozen=null;
 const matchingFrame=(mode,version,source)=>frameMode===mode&&version===BRIDGE&&!!frame?.isConnected&&source===frame.contentWindow;
 // PvE bridge: never answers a pvp frame, whatever its origin or bridge version.
 window.RiftForestLoad=(version,source)=>frameMode!=='pvp'&&active(session)&&matchingFrame('pve',version,source)?JSON.stringify({...selected(session),...frozen}):'';
@@ -997,6 +1000,15 @@ window.RiftForestEnhance=(version,source)=>{
   if(frameMode!=='pve'||!f||!active(session)||!matchingFrame('pve',version,source)||
      !c||c.characterId!==f.id||c.job!==f.job||c.level!==f.level)return '{}';
   return f.text;
+};
+// 0.1.37 hunt mode (separate from the v4 DTO, nodes and enhancement, same gating): the choice frozen at entry until the
+// frame detaches, 'ordinary' or 'deep', only for the attached matching pve frame and the character that entered; anything
+// else gets '{}' (Unity rejects it, never a silent downgrade). Never answers PvP; never saved.
+window.RiftForestChallenge=(version,source)=>{
+  const f=challengeFrozen, c=selected(session);
+  if(frameMode!=='pve'||!f||!active(session)||!matchingFrame('pve',version,source)||
+     !c||c.characterId!==f.id||c.job!==f.job||c.level!==f.level||!huntMode(f.mode))return '{}';
+  return f.mode;
 };
 // PvP config: a fresh frozen copy of the minimal request, only for the attached matching pvp frame.
 window.RiftPvpConfig=(version,source)=>{
@@ -1035,17 +1047,20 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache051-risk035';
-function enter(){
+const BUILD_KEY='cache053-challenge037';
+function enter(mode='ordinary'){
+  const m=huntMode(mode);
+  if(!m)return;
   frozen=snapshot(session.base,selected(session).characterId);
   const c=selected(session.base);
   nodesFrozen=Object.freeze({id:c.characterId,job:c.job,level:c.level,text:nodesLaunch(session.base,c)});
   enhanceFrozen=Object.freeze({id:c.characterId,job:c.job,level:c.level,text:enhanceLaunch(session.base,c)});
-  attach('pve','고블린 숲','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY);
+  challengeFrozen=Object.freeze({id:c.characterId,job:c.job,level:c.level,mode:m});
+  attach('pve',m===DEEP.mode?'고블린 숲 심층':'고블린 숲','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY);
 }
 // Same Unity scene/loader as the hunt, explicit pvp mode. Nothing of the save is handed over beyond `config`.
 function enterPvp(config){
-  frozen=undefined; nodesFrozen=null; enhanceFrozen=null;
+  frozen=undefined; nodesFrozen=null; enhanceFrozen=null; challengeFrozen=null;
   pvpConfig=config;
   attach('pvp','1대1 연습','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY+'&mode=pvp');
 }
@@ -1264,7 +1279,7 @@ $('panel').onclick=async e=>{
     }finally{target.disabled=false}
     return;
   }
-  if(id==='start'){
+  if(id==='start'||id==='startDeep'){
     target.disabled=true;
     try{
       if(!await flush(s))return;
@@ -1273,7 +1288,7 @@ $('panel').onclick=async e=>{
       if(latest.revision<s.base.revision||latest.migrated||JSON.stringify(latest.roster)!==JSON.stringify(s.roster))
         throw Error('conflict');
       s.base=latest;
-      enter();
+      enter(id==='startDeep'?DEEP.mode:'ordinary');
     }catch(e){
       if(active(s)){s.error=known2(e)||'최신 저장 기록을 확인할 수 없습니다. 새로고침 후 다시 시도하세요.';status()}
     }finally{target.disabled=false}

@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.35-goblin';
+export const VERSION = '0.1.37-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -1232,7 +1232,8 @@ export function saveEnhancement(doc,base,quote,roll){
   return result;
 }
 // ---- 0.1.36 static lobby release: bulk sale, free lock/unlock, unequip (native, manifest, bridge unchanged) --------
-// UI_RELEASE labels the static lobby only; VERSION / BRIDGE / ENHANCE / ENHANCE_RELEASE stay the 0.1.35 agreement, and
+// UI_RELEASE labels the static lobby only (0.1.37: hunt selection with the optional deep challenge); BRIDGE / ENHANCE /
+// ENHANCE_RELEASE stay the 0.1.35 agreement and VERSION is the 0.1.37 native (manifest = 0.1.35 except game.version), and
 // enhanceQuote / saveEnhancement (buy / up / risk) are untouched. Both new writers are pure transaction bodies with exact
 // CAS on the document revision, the decoded roster, the record version and the character's raw forestEnhance031 entry,
 // and both ALWAYS leave the record as version 2 (created as {version:2,characters:{}} when absent, 1 -> 2, never
@@ -1240,7 +1241,7 @@ export function saveEnhancement(doc,base,quote,roll){
 // 0.1.33 / 0.1.34 / 0.1.35 merge requires the exact revision on a v2 record (and re-checks live locks), and their
 // saveEnhancement requires the exact revision always, so a stale tab can neither resurrect sold items nor sell / risk an
 // item locked after it loaded. (Client-side rules only: a pre-0.1.31 client never knew locks; not server enforcement.)
-export const UI_RELEASE='0.1.36';
+export const UI_RELEASE='0.1.37';
 export const LOCK_WRITES036=true;
 export const BULK_SOURCES=freeze(['bag','storage']);
 export const BULK_GRADES=freeze([1,2,3,4]);
@@ -1567,3 +1568,13 @@ function envelope(doc,live,updated){
   check(!decode(result).migrated);
   return result;
 }
+
+// ---- 0.1.37 optional Goblin Forest Deep Challenge (고블린 숲 심층) ---------------------------------------------------------
+// An ephemeral launch choice, never saved: the launcher freezes it per hunt entry and answers it only through the separate
+// RiftForestChallenge bridge (bridge 032 load / save / nodes / enhance and every save field unchanged; never PvP). Native
+// (GfChallenge) reads it once at PvE init: '' (no bridge, pre-0.1.37 launcher) / 'ordinary' = the ordinary hunt, 'deep' =
+// the challenge, anything else rejects the load. No hard level gate (recommendation only). Numbers mirror GfChallenge.
+export const HUNT_MODES=freeze(['ordinary','deep']);
+export const DEEP=freeze({mode:'deep',recommendLevel:10,captainAt:300,kingAt:600,captainHp:220,kingHp:420,captainPct:12,kingPct:18});
+/** Exact launch mode string, or null for anything else (never a silent downgrade to ordinary). */
+export const huntMode=m=>typeof m==='string'&&HUNT_MODES.includes(m)?m:null;

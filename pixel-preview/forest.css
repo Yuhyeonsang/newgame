@@ -311,11 +311,21 @@ p.rarity{font-size:12px;margin:2px 0;overflow-wrap:anywhere}
  height:min(850px,calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
  grid-template-rows:auto minmax(0,1fr) minmax(0,3fr) auto;
 }
+/* 0.1.38 fix: five children (h2, #start, #startDeep, .forest-drops, back) each get their own explicit track; only the
+   drop list flexes and scrolls. The content panel itself scrolls as a last resort on very short viewports. */
 [data-page=forest] .game .content{
- min-height:0;min-width:0;
- grid-template: auto auto minmax(0,1fr) / minmax(0,1fr);
+ min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain;align-items:stretch;
+ grid-template: "title" auto "start" auto "deep" auto "drops" minmax(72px,1fr) "back" auto / minmax(0,1fr);
 }
-[data-page=forest] #start{min-height:44px}
+[data-page=forest] .content>h2{grid-area:title;margin:0}
+[data-page=forest] #start{grid-area:start;min-height:44px}
+[data-page=forest] #startDeep{grid-area:deep;min-height:44px;padding:5px 8px;line-height:1.2}
+[data-page=forest] #startDeep small{display:block;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+[data-page=forest] .forest-drops{grid-area:drops}
+[data-page=forest] .content>.forest-drops~button{grid-area:back;min-height:44px}
+@media(max-width:759.98px) and (orientation:portrait) and (max-height:600px){
+ [data-page=forest] .game{grid-template-rows:auto minmax(0,.35fr) minmax(0,3fr) auto}
+}
 .forest-drops{
  min-height:0;min-width:0;align-self:stretch;
  overflow-y:auto;touch-action:pan-y;overflow-wrap:anywhere;
@@ -326,8 +336,8 @@ p.rarity{font-size:12px;margin:2px 0;overflow-wrap:anywhere}
 }
 @media(orientation:landscape) and (max-height:510px){
  [data-page=forest] .game{height:calc(100dvh - 30px)}
- [data-page=forest] .game .content{grid-template: auto minmax(0,1fr) / minmax(0,1fr) 46%}
- .forest-drops{grid-column:1/-1}
+ [data-page=forest] .game .content{grid-template: "title title" auto "start deep" auto "drops drops" minmax(56px,1fr) "back back" auto / minmax(0,1fr) minmax(0,1fr)}
+ [data-page=forest] #startDeep small{font-size:10px;line-height:1.2}
  [data-page=forest] h2{font-size:17px}
 }
 
@@ -570,4 +580,127 @@ p.rarity{font-size:12px;margin:2px 0;overflow-wrap:anywhere}
 @media(max-width:370px){
  [data-page=lobby] nav button{font-size:11px;padding:2px}
  .profile .who{padding:2px}
+}
+
+/* 0.1.38 compact icon inventory: equipped slot strip on top, filter chips, square icon grid, compact lower sheet with
+   pinned head/actions and one inner scroller (.sheet-body). Markup: .inv-body (.rack, .pack: tabs, chips, .grid.icons)
+   then section.inv-sheet. The old absolute rack over the hero scene is replaced by an in-flow strip. */
+[data-page=info] .rack,[data-page=info] .inv-body .rack{position:static;inset:auto;z-index:auto;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:0 0 6px;min-width:0}
+[data-page=info] .rack .slot{grid-area:auto;position:relative;min-height:50px;min-width:0;padding:3px 1px 2px;gap:0;justify-content:center}
+[data-page=info] .rack .slot svg{width:24px;height:24px}
+[data-page=info] .rack .slot span{font-size:9px;line-height:11px;-webkit-line-clamp:1;line-clamp:1;color:#c6d7d9}
+[data-page=info] .rack .slot.worn:after{top:auto;bottom:1px;right:2px;font-size:10px}
+[data-page=info] .rack .slot.vs{outline:2px dashed #ffcd70;outline-offset:-3px}
+[data-page=info] .rk{position:absolute;top:1px;right:3px;font-size:11px;line-height:12px;font-weight:800;color:#ffe27a;text-shadow:0 1px #000,0 0 3px #000;pointer-events:none}
+[data-page=info] .slot svg.lk,[data-page=info] .tile svg.lk{position:absolute;top:2px;left:2px;width:12px;height:12px;margin:0;filter:none}
+svg.lk{width:14px;height:14px;vertical-align:-2px;margin-right:2px;filter:none}
+[data-page=info] .inv-tabs{gap:5px}
+[data-page=info] .inv-filter{gap:4px;margin:5px 0 0}
+[data-page=info] .inv-filter button{flex:1 1 0;min-width:0;min-height:44px;padding:2px 3px;font-size:13px}
+[data-page=info] .inv-filter button small{display:inline;font-size:11px;color:#c6dddd}
+[data-page=info] .pack .grid.icons{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:6px 0 2px;min-height:0;max-height:none;overflow:visible;padding:0}
+[data-page=info] .pack .grid.icons .tile{position:relative;display:grid;place-items:center;aspect-ratio:1/1;min-height:44px;min-width:0;padding:0;border-width:2px;background:linear-gradient(160deg,#18283a,#0d1722);box-shadow:inset 0 -3px #ffffff14}
+[data-page=info] .pack .grid.icons .tile svg{width:58%;max-width:36px;height:auto;aspect-ratio:1/1;margin:0}
+[data-page=info] .pack .grid.icons .tile svg.lk{width:12px;height:12px}
+[data-page=info] .pack .grid.icons .tile.r-g2{background:linear-gradient(160deg,#1b3157,#0d1722);box-shadow:inset 0 -3px #5b95f0}
+[data-page=info] .pack .grid.icons .tile.r-g3{background:linear-gradient(160deg,#3b3517,#0d1722);box-shadow:inset 0 -3px #e9c53a}
+[data-page=info] .pack .grid.icons .tile.r-g4{background:linear-gradient(160deg,#3e2f1a,#0d1722);box-shadow:inset 0 -3px #cdb47a,0 0 6px #a88d5566}
+[data-page=info] .pack .grid.icons .tile.r-uncommon,[data-page=info] .pack .grid.icons .tile.r-rare{box-shadow:inset 0 -3px #5b95f0}
+[data-page=info] .pack .grid.icons .tile.worn:after{content:none}
+[data-page=info] .pack .grid.icons .tile .eq{position:absolute;left:0;right:0;bottom:0;display:block;font-size:9px;line-height:12px;font-weight:800;color:#0f2a2a;background:#85ffcde0;border-radius:0 0 3px 3px;text-align:center}
+[data-page=info] .pack .grid.icons .tile[aria-pressed=true],[data-page=info] .rack .slot[aria-pressed=true]{outline:3px solid #ffe08a;outline-offset:-3px;box-shadow:0 0 0 1px #0b151e,0 0 10px #ffd27a99}
+[data-page=info] .inv-empty{min-height:0;margin:6px 0;padding:10px;text-align:center;color:#c0d9d6}
+/* Sheet: head and actions pinned, everything else scrolls inside .sheet-body. */
+[data-page=info] .pack.inv-sheet{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+[data-page=info] .pack.inv-sheet>.detail{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;gap:5px}
+[data-page=info] .inv-sheet .sheet-head,[data-page=info] .inv-sheet .sheet-actions{flex:none}
+[data-page=info] .inv-sheet .sheet-body{flex:1 1 auto;min-height:0;min-width:0;padding-right:6px;scrollbar-width:thin;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-content:start}
+[data-page=info] .inv-sheet .sheet-body .more,[data-page=info] .inv-sheet.open .sheet-body .more{max-height:none;overflow:visible;flex:none}
+[data-page=info] .inv-sheet .sheet-ic{display:inline-grid;place-items:center;flex:none;width:32px;height:32px;border:2px solid #587478;border-radius:6px;background:#0d1722}
+[data-page=info] .inv-sheet .sheet-ic svg{width:24px;height:24px}
+[data-page=info] .inv-sheet .quick{display:flex;flex-wrap:wrap;gap:3px 5px;align-items:center;margin:0;font-size:12px;line-height:18px;font-variant-numeric:tabular-nums}
+[data-page=info] .inv-sheet .quick-h{flex:1 0 100%;font-size:11px;line-height:14px;color:#9fc0bd;overflow-wrap:anywhere}
+[data-page=info] .inv-sheet .quick .q{padding:0 6px;border:1px solid #2f4a52;border-radius:9px;background:#0b1720;color:#dfe9ea;white-space:nowrap}
+[data-page=info] .inv-sheet .quick .q.up{border-color:#2f8f72}
+[data-page=info] .inv-sheet .quick .q.down{border-color:#8f4a45}
+[data-page=info] .inv-sheet .quick .q.up b{color:#69e6bd}
+[data-page=info] .inv-sheet .quick .q.down b{color:#ff998a}
+[data-page=info] .inv-sheet .quick.none{color:#9fc0bd;font-size:12px}
+.pack.inv-sheet .detail .sheet-actions{flex-wrap:wrap;gap:5px;padding-top:4px;border-top:1px solid #2f4a52}
+.pack.inv-sheet .detail .sheet-actions button{flex:1 1 64px;width:auto;min-width:0;min-height:44px;padding:4px 5px;font-size:14px;white-space:normal}
+.pack.inv-sheet .detail .sheet-actions .act-note{flex:1 0 100%;font-size:11px;line-height:1.3;color:#9fc0bd}
+@media(max-width:759.98px) and (orientation:portrait),(max-width:599.98px){
+ [data-page=info] .game .scene{display:none}
+ [data-page=info] .inv-body .rack{margin:8px 8px 0}
+ [data-page=info] .pack.inv-sheet{max-height:min(46dvh,340px);overflow:hidden}
+ [data-page=info] .pack.inv-sheet.open{max-height:none}
+}
+@media(max-width:339.98px){
+ [data-page=info] .pack .grid.icons{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:379.98px){
+ [data-page=info] .rack,[data-page=info] .inv-body .rack{grid-template-columns:repeat(4,minmax(0,1fr))}
+ [data-page=info] .inv-filter button{font-size:12px;padding:2px 1px}
+ .pack.inv-sheet .detail .sheet-actions button{flex-basis:56px;font-size:13px}
+}
+@media(min-width:760px){
+ [data-page=info] .pack .grid.icons{grid-template-columns:repeat(auto-fill,minmax(58px,1fr))}
+ [data-page=info] .pack.inv-sheet{max-height:58cqh}
+ [data-page=info] .pack.inv-sheet.open{max-height:100cqh}
+}
+@media(orientation:landscape) and (min-width:600px) and (max-width:759.98px){
+ [data-page=info] .pack.inv-sheet{max-height:calc(100dvh - 90px)}
+ [data-page=info] .pack .grid.icons{grid-template-columns:repeat(auto-fill,minmax(50px,1fr))}
+}
+
+/* 0.1.38 skill registration: sticky Q R F G slot bar (G large), learned-skill icon grid, selected skill data, actions. */
+[data-page=skills] .sk-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+[data-page=skills] .sk-tabs button{font-size:14px;padding:4px 2px}
+[data-page=skills] .sk-mode{font-size:11px;color:#c6dddd}
+[data-page=skills] .sk-bar{position:sticky;top:-12px;z-index:2;display:grid;gap:4px;margin:0 -4px;padding:6px 4px 4px;background:#172a33;border-bottom:1px solid #90684b}
+[data-page=skills] .sk-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.45fr);gap:6px;align-items:stretch}
+[data-page=skills] .sk-slot{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;min-height:70px;padding:14px 2px 4px;text-align:center}
+[data-page=skills] .sk-slot svg{width:30px;height:30px}
+[data-page=skills] .sk-slot.big,[data-page=skills] #slot3{min-height:84px;border-color:#e8bd73;border-width:2px}
+[data-page=skills] .sk-slot.big svg{width:42px;height:42px}
+[data-page=skills] .sk-slot .key{position:absolute;top:2px;left:4px;font-size:12px;line-height:13px;color:#ffdf98}
+[data-page=skills] .sk-slot small{font-size:11px;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-page=skills] .sk-slot.blank{border-style:dashed}
+[data-page=skills] .sk-none{display:block;width:30px;height:30px;border:2px dashed #587478;border-radius:5px}
+[data-page=skills] .sk-slot.big .sk-none{width:42px;height:42px}
+[data-page=skills] .sk-slot.target{box-shadow:0 0 0 2px #85ffcd88,0 2px #0b1721}
+[data-page=skills] .sk-slot[aria-pressed=true],[data-page=skills] .sk-tile[aria-pressed=true]{outline:3px solid #ffe08a;outline-offset:-3px;background:#4c4035}
+[data-page=skills] .sk-hint{margin:0;font-size:12px;line-height:1.35;color:#c0d9d6}
+[data-page=skills] .sk-hint em{font-style:normal;color:#85ffcd}
+[data-page=skills] .sk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+[data-page=skills] .sk-tile{position:relative;display:grid;justify-items:center;align-content:center;gap:1px;min-height:74px;padding:6px 2px 4px}
+[data-page=skills] .sk-tile svg{width:32px;height:32px}
+[data-page=skills] .sk-tile small{font-size:12px;line-height:1.2;color:#fff0cf;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-page=skills] .sk-tile small.lv{font-size:10px;color:#9fc0bd}
+[data-page=skills] .sk-tile .at{position:absolute;top:2px;right:4px;font-size:11px;line-height:13px;padding:0 3px;border-radius:3px;background:#ffdf98;color:#2b1d12}
+[data-page=skills] .sk-tile svg.lk{position:absolute;top:3px;left:3px;width:12px;height:12px}
+[data-page=skills] .sk-tile.locked{border-style:dashed}
+[data-page=skills] .sk-tile.locked svg:not(.lk){filter:grayscale(.85) brightness(.7)}
+[data-page=skills] section.skill-detail{display:grid;gap:4px;align-content:start;padding:8px;border:1px solid #587478;border-radius:8px;background:#111d26}
+[data-page=skills] .sd-head{display:flex;align-items:center;gap:8px}
+[data-page=skills] .sd-head h3{margin:0;font-size:16px;color:#ffe3a4}
+[data-page=skills] .sk-ic svg{width:34px;height:34px}
+[data-page=skills] .skill-detail .role{display:inline-block;margin-left:auto;padding:0 6px;border:1px solid #587478;border-radius:9px;font-size:11px}
+[data-page=skills] .skill-detail .role-guard{border-color:#e8bd73;color:#ffe3a4}
+[data-page=skills] .skill-detail .role-dodge{border-color:#58cfaf;color:#85ffcd}
+[data-page=skills] .skill-detail dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:2px 10px;margin:0;font-size:12px}
+[data-page=skills] .skill-detail dl>div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #22363f;min-width:0}
+[data-page=skills] .skill-detail dt{color:#9fc0bd;flex:none}
+[data-page=skills] .skill-detail dd{margin:0;text-align:right;color:#fff;min-width:0;overflow-wrap:anywhere}
+[data-page=skills] .sd-desc{font-size:12px;color:#c0d9d6}
+[data-page=skills] .sd-note{font-size:11px;color:#ffd0a0}
+[data-page=skills] .sk-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+[data-page=skills] .sk-actions button{min-height:44px;font-size:14px}
+@media(max-width:379.98px){
+ [data-page=skills] .sk-slots{gap:4px}
+ [data-page=skills] .sk-tabs button{font-size:13px}
+ [data-page=skills] .sk-tile small{font-size:11px}
+}
+@media(min-width:760px){
+ [data-page=skills] .sk-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
 }

@@ -1241,7 +1241,8 @@ export function saveEnhancement(doc,base,quote,roll){
 // 0.1.33 / 0.1.34 / 0.1.35 merge requires the exact revision on a v2 record (and re-checks live locks), and their
 // saveEnhancement requires the exact revision always, so a stale tab can neither resurrect sold items nor sell / risk an
 // item locked after it loaded. (Client-side rules only: a pre-0.1.31 client never knew locks; not server enforcement.)
-export const UI_RELEASE='0.1.37';
+// 0.1.38: label only (compact icon inventory and skill-registration UI); VERSION stays the 0.1.37 native.
+export const UI_RELEASE='0.1.38';
 export const LOCK_WRITES036=true;
 export const BULK_SOURCES=freeze(['bag','storage']);
 export const BULK_GRADES=freeze([1,2,3,4]);
@@ -1578,3 +1579,50 @@ export const HUNT_MODES=freeze(['ordinary','deep']);
 export const DEEP=freeze({mode:'deep',recommendLevel:10,captainAt:300,kingAt:600,captainHp:220,kingHp:420,captainPct:12,kingPct:18});
 /** Exact launch mode string, or null for anything else (never a silent downgrade to ordinary). */
 export const huntMode=m=>typeof m==='string'&&HUNT_MODES.includes(m)?m:null;
+
+// ---- 0.1.38 static lobby UI helpers (pure, read only) ------------------------------------------------------------------
+// Display grouping, the quick loadout comparison of the selected-item sheet and the skill-registration draft edit. Nothing
+// here reads or writes a save; every value comes from the existing functions (slotOf, loadout, skillsFor, validLayout).
+export const INV_FILTERS=freeze(['all','weapon','armor','jewel']);
+const INV_GROUP=freeze({weapon:'weapon',torso:'armor',legs:'armor',feet:'armor',neck:'jewel',ears:'jewel',ring:'jewel'});
+/** 'weapon' | 'armor' | 'jewel' for a known item, else null. */
+export const invGroup=id=>INV_GROUP[slotOf(id)]??null;
+/** Same order, same ids; an unknown filter shows everything (never hides an owned item silently). */
+export const filterItems=(list,f)=>!INV_FILTERS.includes(f)||f==='all'?[...list]:list.filter(id=>invGroup(id)===f);
+// [key, lower-is-better] of the loadout fields the sheet compares (same fields as the lobby's full comparison table).
+export const DELTA_KEYS=freeze([['attack',false],['rate',false],['interval',true],['special',true],['cdr',false],['charge',false],
+  ['leech',false],['hp',false],['def',false],['speed',false],['range',false],['knock',false]]);
+/**
+ * Actual current loadout against the same loadout with `item` replacing whatever is worn in its slot (the exact pair the
+ * lobby comparison table uses). null when the catalog or an item is unknown. Rows only where the value changes.
+ */
+export function loadoutDeltas(c,item,catalog,ranks){
+  if(!catalog||!c||!Array.isArray(c.equipped)||!slotOf(item))return null;
+  const slot=slotOf(item);
+  const now=loadout(c,c.equipped,catalog,ranks), next=loadout(c,c.equipped.filter(id=>slotOf(id)!==slot).concat(item),catalog,ranks);
+  if(!now||!next)return null;
+  const rows=[];
+  for(const [key,lower] of DELTA_KEYS){
+    const d=Number((next[key]-now[key]).toFixed(3));
+    if(d)rows.push(freeze({key,from:now[key],to:next[key],delta:d,better:(lower?-d:d)>0}));
+  }
+  return freeze({now,next,rows:freeze(rows)});
+}
+/** PvE: unlocked by level; PvP: the existing normalized practice set (every skill, no level gate). '0' = blank. */
+export function skillAllowed(kind,mode,level,digit){
+  if(digit==='0')return true;
+  const s=skillsFor(kind)[Number(digit)-1];
+  return !!s&&/^[1-4]$/.test(digit)&&(mode==='pvp'||s.level<=level);
+}
+/**
+ * The 0.1.20 editor rule as a pure function: put `digit` ('0' = clear) into physical slot `index` of `layout` ('' = default
+ * '1234'); the same skill anywhere else becomes blank (a move), and a skill no longer allowed becomes blank. Returns the new
+ * 4-digit layout, or null when the digit is not allowed or the index is out of range (the draft stays unchanged).
+ */
+export function placeSkill(layout,index,digit,allowed){
+  if(!Number.isInteger(index)||index<0||index>3||typeof digit!=='string'||!/^[0-4]$/.test(digit)||!allowed(digit))return null;
+  if(!validLayout(layout))return null;
+  const slots=[...(layout||'1234')].map(d=>d===digit||!allowed(d)?'0':d);
+  slots[index]=digit;
+  return slots.join('');
+}

@@ -1,5 +1,5 @@
 import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode} from './forest.js?v=cache053-challenge037';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache054-grid038';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -34,6 +34,18 @@ const iconPaths={
 };
 // Variants reuse the base icon.
 const icon=id=>'<svg aria-hidden="true" viewBox="0 0 16 16">'+(Object.hasOwn(iconPaths,id)?iconPaths[id]:iconPaths[baseOf(id)]??'')+'</svg>';
+// 0.1.38 original code-native pixel icons (no emoji, no borrowed art): lock marker and one distinct icon per skill.
+const lockIcon='<svg class="lk" aria-hidden="true" viewBox="0 0 16 16"><path fill="#d9a54a" d="M5 2h6v1h1v4h-2V4H6v3H4V3h1z"/><path fill="#ffd77e" d="M3 7h10v8H3z"/><path fill="#5a3a22" d="M7 9h2v4H7z"/></svg>';
+const skillIconPaths={
+  rift_cleave:'<path fill="#6c4ae0" d="M2 12h2v-2h2V8h2V6h2V4h2V2h2v3h-2v2h-2v2H8v2H6v2H4v2H2z"/><path fill="#efe8ff" d="M12 1h3v2h-1v1h-1v1h-1V3h-1V2h1z"/><path fill="#b9a6ff" d="M4 6h1v1H4zM8 12h1v1H8zM11 9h1v1h-1z"/><path fill="#ffd27a" d="M1 14h3v1H1z"/>',
+  star_fall:'<path fill="#ffe27a" d="M7 1h2v2h2v2H9v2H7V5H5V3h2z"/><path fill="#ffb84d" d="M7 7h2v3H7z"/><path fill="#fff6c8" d="M7 3h2v2H7z"/><path fill="#ff7a4d" d="M2 12h2v-1h2v1h4v-1h2v1h2v3H2z"/><path fill="#ffd27a" d="M5 13h6v1H5zM1 10h1v1H1zM14 10h1v1h-1z"/>',
+  whirl_cut:'<path fill="#8fe3ff" d="M5 2h5v2H5zM2 5h2v5H2zM12 6h2v5h-2zM6 12h5v2H6z"/><path fill="#ffffff" d="M10 2h2v2h-2zM2 10h2v2H2zM12 4h2v2h-2zM4 12h2v2H4z"/><path fill="#3f7fa6" d="M7 7h2v2H7z"/>',
+  guard_stance:'<path fill="#b77a32" d="M3 2h10v7h-1v2h-1v1h-1v1H9v1H7v-1H6v-1H5v-1H4V9H3z"/><path fill="#ffe2a0" d="M5 4h6v5h-1v1H9v1H7v-1H6V9H5z"/><path fill="#b77a32" d="M7 5h2v5H7z"/>',
+  break_shot:'<path fill="#9fd0ff" d="M1 8h1V7h1V6h1v2h4v1H4v2H3v-1H2V9H1z"/><path fill="#ffc957" d="M9 3h4v2H9zM9 11h4v2H9z"/><path fill="#ffffff" d="M13 3h2v2h-2zM13 11h2v2h-2z"/>',
+  rapid_fire:'<path fill="#ffc957" d="M2 2h4v2H2zM4 6h4v2H4zM6 10h4v2H6zM8 13h4v2H8z"/><path fill="#ffffff" d="M6 2h2v2H6zM8 6h2v2H8zM10 10h2v2h-2zM12 13h2v2h-2z"/><path fill="#7fc8ff" d="M0 3h1v1H0zM2 7h1v1H2zM4 11h1v1H4z"/>',
+  pierce_shot:'<path fill="#7ad7ff" d="M1 7h10v2H1z"/><path fill="#ffffff" d="M11 5h1v1h1v1h2v2h-2v1h-1v1h-1z"/><path fill="#2f7fbf" d="M4 3h1v10H4zM7 3h1v10H7z"/>',
+  emergency_roll:'<path fill="#8affc9" d="M3 9h2v2H3zM2 6h2v3H2zM4 4h2v2H4zM6 3h5v2H6z"/><path fill="#d8fff0" d="M11 4h2v1h2v2h-1v2h-1v1h-1V8h-1V6h-1V5h1z"/><path fill="#4b7f6c" d="M1 13h14v2H1z"/>'};
+const skillIcon=id=>'<svg aria-hidden="true" viewBox="0 0 16 16">'+(skillIconPaths[id]??'')+'</svg>';
 
 const num=v=>String(Number(Number(v).toFixed(3)));
 // Effective totals for the whole loadout: current gear against the same gear with the selected item worn.
@@ -186,7 +198,9 @@ function enhanceLine(c,item,view,locked){
   html+=(locked?'<br>잠금 · 판매 불가':'')+'</p>';
   if(enhPending?.quote.item===item)return html+enhConfirm(c,view)+'</div>';
   const btns=[];
-  if(slot&&base&&r<ENHANCE.maxRank){
+  // 0.1.38: an equip / unequip / move / sale not yet committed (or failed): never quote from the stale s.base.
+  if(base&&(slot&&r<ENHANCE.maxRank||rc)&&baseStale(session))btns.push(staleButton(session));
+  else if(slot&&base&&r<ENHANCE.maxRank){
     const q=enhanceQuote(session.base,base,'up',item);
     btns.push(q.ok?button('enhUp','강화 +'+(r+1)+' · '+q.quote.gold+'G·강화석 '+q.quote.stones):
       '<button disabled aria-label="강화 불가: '+esc(reasonOf(q.reason))+'">'+esc(reasonOf(q.reason))+'</button>');
@@ -197,13 +211,17 @@ function enhanceLine(c,item,view,locked){
       '<button disabled aria-label="위험 강화 불가: '+esc(reasonOf(q.reason))+'">'+esc(reasonOf(q.reason))+'</button>');
   }
   // 0.1.36: free lock / unlock of an owned rolled item (exact-revision CAS, v2 fence; saveLock). Static gear never sells.
-  if(LOCK_WRITES036&&isInstance(item)&&base){
-    html+='<p id="lock-state" class="lock-state" data-locked="'+(locked?1:0)+'">'+(locked?'🔒 잠금 중 · 판매·일괄 판매·위험 강화 불가 · 안전 강화·보관·장착 가능':
-      '잠금 안 됨 · 잠그면 판매·일괄 판매·위험 강화에서 보호 (무료)')+'</p>';
-    btns.push('<button id="lockToggle" aria-pressed="'+locked+'">'+(locked?'잠금 해제 · 무료':'🔒 잠금 · 무료')+'</button>');
-  }
+  // 0.1.38: the #lockToggle button itself sits in the sheet's pinned action row (lockButton); the state line stays here.
+  if(LOCK_WRITES036&&isInstance(item)&&base)
+    html+='<p id="lock-state" class="lock-state" data-locked="'+(locked?1:0)+'">'+(locked?lockIcon+'잠금 중 · 판매·일괄 판매·위험 강화 불가 · 안전 강화·보관·장착 가능':
+      '잠금 안 됨 · 잠그면 판매·위험 강화에서 보호')+'</p>';
   return html+(btns.length?'<div class="row">'+btns.join('')+'</div>':'')+'</div>';
 }
+const baseStale=s=>!!s&&(s.dirty||!!s.writing||JSON.stringify(s.roster)!==JSON.stringify(s.base?.roster));
+const staleButton=s=>{const t=s.error?'저장 실패 · 저장 후 강화 확인':'저장 중 · 완료 후 강화 확인';
+  return '<button id="enhWait" disabled aria-label="강화 확인 대기: '+esc(t)+'">'+esc(t)+'</button>'};
+const lockButton=(c,item,locked)=>LOCK_WRITES036&&isInstance(item)&&c&&selected(session?.base)?
+  '<button id="lockToggle" aria-pressed="'+locked+'" aria-label="'+(locked?'잠금 해제 (무료)':'잠금 (무료) · 판매·일괄 판매·위험 강화에서 보호')+'">'+lockIcon+(locked?'잠금 해제':'잠금')+'</button>':'';
 function enhShopPanel(c,view){
   const stones=view?.stones??0, base=selected(session.base);
   const buy=n=>{const q=enhanceQuote(session.base,base,'buy',n);
@@ -251,7 +269,7 @@ function shopPage(c){
   const rows=all.map(id=>{
     const lk=view?.locks.includes(id), w=c.equipped.includes(id)?'장착':c.bag.includes(id)?'가방':'창고';
     return '<button class="enh-link '+rarityClass(id)+'" data-goenh="'+esc(id)+'">'+icon(id)+'<span>'+nameSpan(id)+' <small class="rar '+rarityClass(id)+'">'+esc(gradeName(id))+'</small>'+
-      '<small> '+w+(lk?' · 🔒':'')+'</small></span><small class="go">강화 ›</small></button>';
+      '<small> '+w+(lk?' · 잠금':'')+'</small></span><small class="go">강화 ›</small></button>';
   }).join('');
   return '<h2>상점 · 강화</h2>'+
     (enhMsg?'<p class="enh-msg" role="status">'+esc(enhMsg)+(enhConflict?button('enhReload','최신 기록 다시 읽기'):'')+'</p>':'')+
@@ -326,54 +344,78 @@ async function go(next){
 }
 // 상세보기 state: collapsed by default; kept only while the same item stays selected in the same tab.
 let detailOpen=false, detailKey=null;
-// 0.1.26 inventory sheet: nothing is selected until the user taps an item (focusItem null = sheet closed).
-// The selected item opens a compact sheet (name, grade, own options, actions, close); 상세보기 expands it.
+// 0.1.38 compact icon inventory: 7 equipped slots on top, filter chips, square icon grid (rarity border, +rank, equipped /
+// locked markers; names only in aria-label / title), and a compact lower sheet: head, own options, quick loadout deltas,
+// enhancement, pinned actions. 상세보기 (#details) alone expands the full comparison.
+let invFilter='all';
+const FILTER_LABEL={all:'전체',weapon:'무기',armor:'방어구',jewel:'장신구'};
+// Short labels of the quick deltas (same keys as effRows; v2 weapons: 'special' = actual auto special, 'cdr' = manual skill only).
+const quickLabel={attack:'공격',rate:'초당 공격',interval:'공격 간격',special:'특수 쿨',cdr:'스킬 쿨감%',charge:'충전',leech:'흡혈%',hp:'체력',def:'방어',speed:'이속%',range:'사거리',knock:'넉백'};
+const quickLabelV2={special:'자동 특수 쿨',cdr:'스킬 쿨감%'};
+const itemLabel=(c,id,view,where)=>{
+  const r=rankOf(view,id), lk=!!view?.locks.includes(id);
+  return slotLabel[slotOf(id)]+' · '+(isInstance(id)?nameOf(id).replace(/ #[0-9a-z]+$/i,''):nameOf(id))+(r?' +'+r:'')+' · '+gradeName(id)+
+    (c.equipped.includes(id)?' · 장착 중':'')+(lk?' · 잠금':'')+(where?' · '+where:'');
+};
+function quickDeltas(c,item,current,worn){
+  if(worn)return '<p class="quick none">장착 중 · 현재 능력치에 반영되어 있습니다</p>';
+  if(!catalog)return '<p class="quick none">능력치 정보를 불러오는 중입니다</p>';
+  const d=loadoutDeltas(c,item,catalog,enhFor(c)?.ranks);
+  if(!d)return '';
+  const v2=c.equipped.concat(item).some(id=>slotOf(id)==='weapon'&&info(id)?.version===2);
+  const head='<span class="quick-h">'+(current?esc(displayName(current))+' 대신 장착 시':'빈 칸에 장착 시')+'</span>';
+  if(!d.rows.length)return '<p class="quick" aria-label="장착 시 변화">'+head+'<span class="q">능력치 변화 없음</span></p>';
+  return '<p class="quick" aria-label="장착 시 전체 능력치 변화">'+head+d.rows.map(r=>{
+    const label=v2&&quickLabelV2[r.key]||quickLabel[r.key];
+    return '<span class="q '+(r.better?'up':'down')+'">'+esc(label)+' <b>'+(r.delta>0?'+':'−')+num(Math.abs(r.delta))+'</b><span class="sr"> ('+num(r.from)+' → '+num(r.to)+', '+(r.better?'좋아짐':'나빠짐')+')</span></span>';
+  }).join('')+'</p>';
+}
 function inventory(c){
-  const list=inStorage?c.storage:c.bag;
-  if(!list.includes(focusItem))focusItem=null;
+  const all=inStorage?c.storage:c.bag;
+  if(!all.includes(focusItem))focusItem=null;
+  const list=filterItems(all,invFilter);
   const item=focusItem, owned=!!item, worn=owned&&c.equipped.includes(item);
   const key=owned?(inStorage?'s|':'b|')+item:null;
   if(key!==detailKey){detailOpen=false;detailKey=key}
   const slot=owned?slotOf(item):null, current=slot?c.equipped.find(id=>slotOf(id)===slot):undefined;
-  // Only truly equipped items fill a slot; owned-but-unequipped items stay in the bag grid.
-  const cells=SLOTS.map(([key,label])=>{
-    const id=c.equipped.find(x=>slotOf(x)===key);
-    if(!id)return '<button disabled class="slot empty" aria-label="'+label+' 비어 있음">'+icon(slotIcon[key])+
-      '<span>'+label+'</span><small>빈칸</small></button>';
-    return '<button data-item="'+esc(id)+'" class="slot worn '+rarityClass(id)+'" aria-pressed="'+(slot===key)+'" aria-label="'+
-      esc(label+' 장착: '+displayName(id))+'">'+icon(id)+nameSpan(id)+'<small class="badge">장착</small></button>';
+  const view=enhFor(c), locked=owned&&!!view?.locks.includes(item);
+  // Only truly equipped items fill a slot. The slot the selected item would replace is outlined (.vs).
+  const cells=SLOTS.map(([k,label])=>{
+    const id=c.equipped.find(x=>slotOf(x)===k);
+    if(!id)return '<button disabled class="slot empty'+(slot===k?' vs':'')+'" aria-label="'+label+' 비어 있음" title="'+label+' 비어 있음">'+icon(slotIcon[k])+'<span>'+label+'</span></button>';
+    const r=rankOf(view,id), lab=itemLabel(c,id,view);
+    return '<button data-item="'+esc(id)+'" class="slot worn '+rarityClass(id)+(slot===k&&id!==item?' vs':'')+'" aria-pressed="'+(id===item)+'" aria-label="'+esc(lab)+'" title="'+esc(lab)+'">'+
+      icon(id)+(r?'<b class="rk">+'+r+'</b>':'')+(view?.locks.includes(id)?lockIcon:'')+'<span>'+label+'</span></button>';
   });
   const tiles=list.map(id=>{
-    const on=c.equipped.includes(id);
-    const opts=ownOptions(id);
-    return '<button data-item="'+esc(id)+'" aria-pressed="'+(id===item)+
-      '" class="tile '+rarityClass(id)+(on?' worn':'')+'">'+icon(id)+'<span class="ln">'+nameSpan(id)+
-      ' <small class="rar '+rarityClass(id)+'">'+esc(gradeName(id))+'</small>'+
-      (on?' <small class="badge">장착</small>':inStorage?' <small class="badge store">보관</small>':'<span class="sr"> · 가방</span>')+'</span>'+
-      (opts?'<span class="opts-list">'+opts+'</span>':'')+'</button>';
+    const on=c.equipped.includes(id), lk=!!view?.locks.includes(id), r=rankOf(view,id), lab=itemLabel(c,id,view,inStorage?'창고':'가방');
+    return '<button data-item="'+esc(id)+'" aria-pressed="'+(id===item)+'" class="tile '+rarityClass(id)+(on?' worn':'')+(lk?' locked':'')+'" aria-label="'+esc(lab)+'" title="'+esc(lab)+'">'+
+      icon(id)+(r?'<b class="rk">+'+r+'</b>':'')+(lk?lockIcon:'')+(on?'<small class="eq">장착</small>':'')+'</button>';
   });
-  const price=owned?saleValue(item):0, confirm=selling===item, view=enhFor(c), locked=owned&&!!view?.locks.includes(item);
-  const sale=!price||worn?'':locked?'<button disabled>잠금 · 판매 불가</button>':saleCapped(c,item)?'<button disabled>금화 한도 · 판매 불가</button>':
-    button('sell',confirm?'판매 확정 +'+price+' 골드':'판매 '+price+' 골드',confirm);
+  const price=owned?saleValue(item):0, confirm=selling===item;
+  const sale=!price||worn?'':locked?'<button disabled>판매 불가 · 잠금</button>':saleCapped(c,item)?'<button disabled>금화 한도</button>':
+    '<button id="sell" class="'+(confirm?'primary':'')+'" aria-label="'+(confirm?'판매 확정 · '+price+' 골드 받기':'판매 '+price+' 골드 (한 번 더 눌러 확정)')+'">'+(confirm?'판매 확정 +'+price+'G':'판매 '+price+'G')+'</button>';
   const roomBag=c.bag.length<BAG_LIMIT, roomStore=c.storage.length<STORAGE_LIMIT;
   // 0.1.36 unequip: a nonweapon leaves its slot; a weapon only switches to the owned class starter (never weaponless).
   const um=worn?unequipMode(c,item):null, starterName=nameOf(STARTER[c.job]);
-  const off=um==='slot'?button('unequip','장착 해제'):um==='starter'?button('unequip',esc(starterName)+'으로 교체 (무기 해제)'):
-    um==='starter-storage'?'<button disabled>'+esc(starterName)+'이 창고에 있음 · 가방으로 찾은 뒤 교체</button>':
-    um==='starter-missing'?'<button disabled>'+esc(starterName)+' 없음 · 무기 해제 불가</button>':'';
-  const actions=inStorage?(roomBag?button('move','가방으로 찾기',true):'<button disabled>가방 가득</button>')+sale:
-    worn?off+'<button disabled>장착 중 · 보관·판매 불가</button>':
-    button('equip',current?'교체':'장착',true)+(roomStore?button('move','창고에 맡기기'):'<button disabled>창고 가득</button>')+sale;
-  const empty=!list.length?'<div class="detail">'+(inStorage?'창고가 비어 있습니다.<br>가방에서 미장착 장비를 골라 맡기세요.':'가방이 비어 있습니다.')+'</div>':'';
+  const off=um==='slot'?button('unequip','장착 해제'):um==='starter'?'<button id="unequip" aria-label="'+esc(starterName)+'으로 교체 (무기 해제)">'+esc(starterName)+'으로 교체</button>':
+    um==='starter-storage'?'<button disabled>'+esc(starterName)+' 창고에 있음</button>':
+    um==='starter-missing'?'<button disabled>'+esc(starterName)+' 없음</button>':'';
+  const lockBtn=owned?lockButton(c,item,locked):'';
+  const actions=inStorage?(roomBag?button('move','가방으로',true):'<button disabled>가방 가득</button>')+sale+lockBtn:
+    worn?off+lockBtn:
+    button('equip',current?'교체':'장착',true)+(roomStore?button('move','창고로'):'<button disabled>창고 가득</button>')+sale+lockBtn;
+  const note=worn?'<small class="act-note">장착 중 · 보관·판매하려면 먼저 해제</small>':
+    owned&&um==='starter-storage'?'<small class="act-note">'+esc(starterName)+'을 가방으로 찾은 뒤 교체할 수 있습니다</small>':'';
+  const empty=!all.length?'<div class="detail inv-empty">'+(inStorage?'창고가 비어 있습니다.<br>가방에서 미장착 장비를 골라 맡기세요.':'가방이 비어 있습니다.')+'</div>':
+    !list.length?'<div class="detail inv-empty">'+FILTER_LABEL[invFilter]+' 장비가 없습니다.</div>':'';
   let sheet='';
   if(owned){
-    // Collapsed: name, actions and the toggle only. Expanded: base, full current-vs-selected comparison, option deltas.
     let more='';
     if(detailOpen){
       const rows=compareRows(c,item);
       const where=worn?'장착 중':inStorage?'창고 보관 중 · 가방으로 찾은 뒤 장착할 수 있습니다':'가방 · 미장착';
       const info2=catalog?.stats[baseOf(item)]?.description;
-      // Own option values are already in the list row; the detail adds only the equipped comparison.
       const options=isInstance(item)?(current&&current!==item?optionSummary(item,current):''):
         items[item].rarity!=='common'?'<p class="opts">고정 옵션 장비 · 더 이상 나오지 않지만 보유분은 그대로</p>':'';
       more='<p class="state">'+where+'</p>'+options+(info2?'<p class="desc">'+esc(info2)+'</p>':'')+baseLine(item)+
@@ -381,26 +423,26 @@ function inventory(c){
         (rows?'<table class="cmp"><thead><tr><th scope="col">능력치</th><th scope="col">현재</th><th scope="col">선택 시</th><th scope="col">차이</th></tr></thead><tbody>'+
           rows+'</tbody></table>':'<p class="values">능력치 정보를 불러올 수 없습니다.</p>');
     }
-    // Head (pinned): slot · name · grade · 장착, 상세 toggle, close. Own rolled options. Body (scrolls on its own when
-    // expanded). Actions (pinned at the bottom of the sheet).
     const opts=ownOptions(item);
     sheet='<section id="item-sheet" class="pack inv-sheet'+(detailOpen?' open':'')+'" aria-labelledby="sheet-title"><div class="detail">'+
-      '<div class="sheet-head"><strong id="sheet-title">'+icon(item)+'<span class="sheet-slot">'+esc(slotLabel[slot])+' · </span>'+nameSpan(item)+
-      ' <small class="rar '+rarityClass(item)+'">'+esc(gradeName(item))+'</small>'+(worn?' <small class="badge">장착</small>':'')+
+      '<div class="sheet-head"><strong id="sheet-title"><span class="sheet-ic '+rarityClass(item)+'">'+icon(item)+'</span><span class="sheet-slot">'+esc(slotLabel[slot])+' · </span>'+nameSpan(item)+
+      ' <small class="rar '+rarityClass(item)+'">'+esc(gradeName(item))+'</small>'+(worn?' <small class="badge">장착</small>':'')+(locked?lockIcon+'<span class="sr">잠금</span>':'')+
       '<span class="sr"> · 선택한 장비</span></strong>'+
-      '<button id="details" class="more-toggle" aria-expanded="'+detailOpen+'" aria-controls="item-more">'+(detailOpen?'상세 닫기 ▲':'상세보기 ▼')+'</button>'+
+      '<button id="details" class="more-toggle" aria-expanded="'+detailOpen+'" aria-controls="item-more">'+(detailOpen?'상세 닫기':'상세보기')+'</button>'+
       '<button id="sheetClose" class="sheet-close" aria-label="선택 닫기">✕</button></div>'+
-      (opts?'<div class="sheet-opts" aria-label="추가 옵션">'+opts+'</div>':'')+enhanceLine(c,item,view,locked)+
-      '<div id="item-more" class="more" role="region" aria-label="상세 비교" tabindex="0"'+(detailOpen?'':' hidden')+'>'+more+'</div>'+
-      '<div class="row sheet-actions">'+actions+'</div></div></section>';
+      '<div class="sheet-body">'+(opts?'<div class="sheet-opts" aria-label="추가 옵션">'+opts+'</div>':'')+quickDeltas(c,item,current,worn)+enhanceLine(c,item,view,locked)+
+      '<div id="item-more" class="more" role="region" aria-label="상세 비교" tabindex="0"'+(detailOpen?'':' hidden')+'>'+more+'</div></div>'+
+      '<div class="row sheet-actions">'+actions+note+'</div></div></section>';
   }
-  return `<div class="inv-body"><div class="rack">${cells.join('')}</div><div class="pack">
-    <div class="row"><button id="bag" aria-pressed="${!inStorage}">가방 · ${c.bag.length}/${BAG_LIMIT}</button>
-    <button id="storage" aria-pressed="${inStorage}">창고 · ${c.storage.length}/${STORAGE_LIMIT}</button>
+  const counts=Object.fromEntries(INV_FILTERS.map(f=>[f,filterItems(all,f).length]));
+  return `<div class="inv-body"><div class="rack" role="group" aria-label="장착 장비">${cells.join('')}</div><div class="pack">
+    <div class="row inv-tabs"><button id="bag" aria-pressed="${!inStorage}">가방 ${c.bag.length}/${BAG_LIMIT}</button>
+    <button id="storage" aria-pressed="${inStorage}">창고 ${c.storage.length}/${STORAGE_LIMIT}</button>
     ${ENHANCE_ACTIONS?`<button id="enhShop" aria-expanded="${enhShop}" aria-controls="enh-shop">강화석 ${view?.stones??0}</button>`:''}</div>
+    <div class="chips inv-filter" role="group" aria-label="장비 분류">${INV_FILTERS.map(f=>`<button id="inv-f-${f}" class="chip" aria-pressed="${invFilter===f}">${FILTER_LABEL[f]} <small>${counts[f]}</small></button>`).join('')}</div>
     ${enhMsg?`<p class="enh-msg" role="status">${esc(enhMsg)}${enhConflict?button('enhReload','최신 기록 다시 읽기'):''}</p>`:''}
     ${ENHANCE_ACTIONS&&enhShop?enhShopPanel(c,view):''}
-    ${list.length?`<div class="grid list" role="group" aria-label="${inStorage?'창고':'가방'} 장비 목록">${tiles.join('')}</div>`:''}${empty}
+    ${list.length?`<div class="grid icons" role="group" aria-label="${inStorage?'창고':'가방'} 장비 ${list.length}개${invFilter==='all'?'':' · '+FILTER_LABEL[invFilter]}">${tiles.join('')}</div>`:''}${empty}
     </div></div>${sheet}`;
 }
 
@@ -477,44 +519,101 @@ function forestSkills(c){
     '<p class="rarity">위 범위·인원·피해는 사냥(PvE) 기준입니다 · 1대1 연습(PvP)은 서버의 정규화된 연습 수치로 판정하므로 같지 않습니다</p>';
 }
 
-let draft, mode, weaponTab, physical, expected, saving=false;
+// 0.1.38 skill registration: four fixed slot cards (Q R F G; G = the large fourth slot), a learned-skill icon grid and the
+// selected skill's actual data. Tap a skill then a slot to place it (the same skill elsewhere becomes blank = a move), or tap
+// a slot to inspect it, then a skill to replace it / 비우기 to clear it. Draft only: nothing is written until 배치 저장.
+// Same persisted entry ({pveSword,pveGun,pvpSword,pvpGun}, '' = default '1234'), same savePresets CAS, same lock rule.
+let draft, mode, weaponTab, physical=null, pickSkill=null, expected, saving=false;
 const presetKey=()=>mode+weaponTab;
-const presetSkills=()=>skillsFor(weaponTab==='Sword'?'greatsword':'gun');
+const presetKind=()=>weaponTab==='Sword'?'greatsword':'gun';
+const presetSkills=()=>skillsFor(presetKind());
+const SLOT_KEY=['Q','R','F','G'];
+const roleLabel={attack:'공격',guard:'방어',dodge:'회피'};
+// Actual numbers of the compiled SKILLS table (PvE), short rows only.
+function skillFacts(s){
+  if(s.role==='guard')return [['막기',num(s.duration)+'초'],['받는 피해','절반 (최소 1)'],['완벽 막기','첫 '+num(RIPOSTE.perfect)+'초 정면 근접 1회 무효'],
+    ['반격',num(RIPOSTE.window)+'초 안에 다시 · '+num(RIPOSTE.mult)+'배 최대 '+RIPOSTE.cap+'명']];
+  if(s.role==='dodge')return [['회피 거리',num(s.move)+'m'],['효과','공격·무적 없음'],['이동 잠금',num(MOBILITY_LOCK)+'초 (이탈사격과 공유)']];
+  const f=[];
+  if(s.radius)f.push(['범위','반경 '+num(s.radius)+'m']);
+  if(s.move>0)f.push(['돌진·도약','최대 '+num(s.move)+'m (충전)']);
+  if(s.move<0)f.push(['후퇴',num(-s.move)+'m']);
+  if(s.walk)f.push(['이동','시전 중 속도 '+num(s.walk*100)+'%']);
+  f.push(['타격',(s.events.length>1?s.events.length+(s.kind==='gun'?'발':'회')+' × ':'')+'피해 '+num(s.mult)+'배']);
+  f.push(['대상',s.cap===-1?(s.kind==='gun'?'선 안의 모든 적 관통':'범위 안 모든 적'):s.kind==='gun'?'탄마다 '+s.cap+'명 관통':'최대 '+s.cap+'명']);
+  return f;
+}
+function skillDetail(c,s,layout,ok){
+  const where=layout.indexOf(String(s.slot)), worn=c.equipped.find(id=>slotOf(id)==='weapon');
+  const wornKind=worn?(baseOf(worn)==='gun_basic'?'gun':'greatsword'):c.job==='gun'?'gun':'greatsword';
+  const cdr=mode==='pve'&&wornKind===s.kind&&catalog?(loadout(c,c.equipped,catalog)?.cdr||0):0;
+  const locked=mode==='pve'&&s.level>c.level;
+  const rows=[['역할',roleLabel[s.role]],['쿨다운',num(skillCooldown(s.cooldown,cdr))+'초'+(cdr?' (기본 '+num(s.cooldown)+'초 · 무기 -'+cdr+'%)':'')],
+    ['습득',mode==='pvp'?'연습 기본 (레벨 무관)':'Lv.'+s.level+(locked?' · 잠김 (현재 Lv.'+c.level+')':' · 사용 가능')],
+    ['등록',where>=0?SLOT_KEY[where]+' 슬롯':'미등록'],...skillFacts(s)];
+  return '<section id="skill-detail" class="skill-detail" aria-labelledby="skill-detail-title" aria-live="polite"><div class="sd-head"><span class="sk-ic">'+skillIcon(s.id)+'</span>'+
+    '<h3 id="skill-detail-title">'+esc(s.nameKo)+'</h3><small class="role role-'+s.role+'">'+roleLabel[s.role]+'</small></div>'+
+    '<dl>'+rows.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'+
+    '<p class="sd-desc">'+esc(s.descKo)+'</p>'+(mode==='pvp'?'<p class="sd-note">수치는 사냥(PvE) 기준 · 1대1 연습은 서버의 정규화된 수치로 판정</p>':'')+
+    (!ok(String(s.slot))?'<p class="sd-note">Lv.'+s.level+'에 습득 · 사냥(PvE)에는 아직 배치할 수 없습니다</p>':'')+'</section>';
+}
 function presetMenu(c){
-  const list=presetSkills(), layout=draft[presetKey()]||'1234';
+  const list=presetSkills(), key=presetKey(), layout=draft[key]||'1234';
+  const ok=d=>skillAllowed(presetKind(),mode,c.level,d);
+  const saved=snapshot(expected,c.characterId), changed=layoutKeys.some(k=>draft[k]!==saved[k]);
   const tab=(id,label,on)=>'<button id="'+id+'" aria-pressed="'+on+'">'+label+'</button>';
+  const cards=[...layout].map((d,i)=>{
+    const a=list[d-1], locked=a&&mode==='pve'&&a.level>c.level, on=physical===i;
+    const lab=SLOT_KEY[i]+' / '+(i+1)+' 슬롯'+(i===3?' (큰 버튼)':'')+': '+(a?a.nameKo+(locked?' · 잠김':''):'빈칸')+(on?' · 선택됨':'')+(pickSkill?' · 눌러서 여기에 배치':'');
+    return '<button id="slot'+i+'" class="sk-slot'+(i===3?' big':'')+(a?'':' blank')+(pickSkill?' target':'')+'" aria-pressed="'+on+'" aria-label="'+esc(lab)+'" title="'+esc(lab)+'">'+
+      '<b class="key">'+SLOT_KEY[i]+'</b>'+(a?skillIcon(a.id):'<span class="sk-none" aria-hidden="true"></span>')+
+      '<small>'+(a?esc(a.nameKo):'빈칸')+(locked?' · 잠김':'')+'</small></button>';
+  }).join('');
+  const grid=list.map(a=>{
+    const d=String(a.slot), allowed=ok(d), at=layout.indexOf(d);
+    const lab=a.nameKo+' · '+roleLabel[a.role]+' · '+(mode==='pvp'?'연습 기본':'Lv.'+a.level+(allowed?' 습득':' 잠김'))+(at>=0?' · '+SLOT_KEY[at]+' 슬롯에 등록':' · 미등록');
+    return '<button id="set'+d+'" class="sk-tile'+(allowed?'':' locked')+'" aria-pressed="'+(pickSkill===d)+'" aria-label="'+esc(lab)+'" title="'+esc(lab)+'">'+
+      skillIcon(a.id)+(at>=0?'<b class="at">'+SLOT_KEY[at]+'</b>':'')+(allowed?'':lockIcon)+
+      '<small>'+esc(a.nameKo)+'</small><small class="lv">'+(mode==='pvp'?'연습':allowed?roleLabel[a.role]:'Lv.'+a.level)+'</small></button>';
+  }).join('');
+  const inspect=pickSkill?list[pickSkill-1]:physical!==null&&layout[physical]!=='0'?list[layout[physical]-1]:null;
+  const hint=pickSkill?(ok(pickSkill)?esc(list[pickSkill-1].nameKo)+' 선택 · 넣을 슬롯(Q R F G)을 누르세요':'잠긴 스킬 · 사냥(PvE)에는 배치할 수 없습니다'):
+    physical!==null?SLOT_KEY[physical]+' 슬롯 선택 · 넣을 스킬을 누르거나 비우세요':'스킬을 누른 뒤 넣을 슬롯을 누르세요 · 슬롯을 누르면 등록된 스킬을 봅니다';
   return '<h2>스킬 배치 · Lv.'+c.level+'</h2>'+
-    '<div class="pair">'+tab('pve','PvE 사냥',mode==='pve')+tab('pvp','PvP 연습',mode==='pvp')+
+    '<div class="pair sk-tabs">'+tab('pve','PvE 사냥',mode==='pve')+tab('pvp','PvP 연습',mode==='pvp')+
     tab('Sword','대검',weaponTab==='Sword')+tab('Gun','총',weaponTab==='Gun')+'</div>'+
-    (mode==='pvp'?'<strong>1대1 연습용 기본 스킬 4종 · 레벨 제한 없음<br>저장한 배치가 소셜 › 1대1 연습에 적용됩니다</strong>'+
-      '<span>연습 대전은 서버의 정규화된 수치로 판정하며, 아래 설명의 사냥(PvE) 범위·인원·피해와 같지 않습니다. 균열참·낙성격은 누르는 동안 충전, 총 공격 스킬은 누르는 동안 고정 조준선(충전 없음) 후 놓을 때 발사합니다.</span>':
-    '<span>이동 중에는 이동 방향, 멈추면 바라보는 방향으로 사용합니다. 기본 배치의 잠긴 스킬은 편집 시 빈칸이 됩니다.</span>')+
-    '<div class="pair slots">'+[...layout].map((d,i)=>{
-      const a=list[d-1];
-      return tab('slot'+i,SKILL_KEYS[i]+(i===3?' · 큰 슬롯':'')+'<small>'+(a?a.nameKo+(mode==='pve'&&a.level>c.level?' 🔒':''):'빈칸')+'</small>',physical===i);
-    }).join('')+'</div>'+
-    '<b>'+SKILL_KEYS[physical]+'에 배치 · 이미 배치한 스킬은 이동합니다</b>'+
-    button('set0','빈칸으로 두기')+list.map(a=>{
-      const locked=mode==='pve'&&a.level>c.level;
-      return '<button class="ability" id="set'+a.slot+'" '+(locked?'disabled':'')+'>'+a.nameKo+' · '+
-        (mode==='pvp'?'기본':('Lv.'+a.level+(locked?' 잠김':' 습득')))+'<small>'+(mode==='pvp'?'사냥 기준 설명 · ':'')+esc(a.descKo)+'</small></button>';
-    }).join('')+button('defaults','이 탭 기본 배치로 되돌리기')+
-    '<span>저장해야 모든 탭의 변경이 반영됩니다.</span>'+button('saveSkills','배치 저장',true);
+    (mode==='pvp'?'<small class="sk-mode">1대1 연습용 · 레벨 제한 없음 · 저장한 배치가 소셜 › 1대1 연습에 적용</small>':
+      '<small class="sk-mode">사냥용 · 잠긴 스킬은 습득 레벨부터 배치 · 기본 배치의 잠긴 스킬은 편집 시 빈칸</small>')+
+    '<div class="sk-bar"><div class="sk-slots" role="group" aria-label="등록 슬롯 Q R F G">'+cards+'</div>'+
+    '<p class="sk-hint" role="status">'+hint+(changed?' · <em>저장 전 변경 있음</em>':'')+'</p></div>'+
+    '<div class="sk-grid" role="group" aria-label="'+(weaponTab==='Sword'?'대검':'총')+' 스킬">'+grid+'</div>'+
+    (inspect?skillDetail(c,inspect,layout,ok):'')+
+    '<div class="sk-actions">'+
+      '<button id="set0"'+(physical===null||layout[physical]==='0'?' disabled':'')+'>'+(physical===null?'슬롯 비우기':SLOT_KEY[physical]+' 슬롯 비우기')+'</button>'+
+      button('defaults','이 탭 기본 배치')+
+      '<button id="skillsCancel"'+(changed?'':' disabled')+'>변경 취소</button>'+
+      '<button id="saveSkills" class="primary"'+(changed?'':' disabled')+'>'+(changed?'배치 저장':'저장됨')+'</button></div>';
 }
 async function editSkills(s,id){
   const key=presetKey(), c=selected(s);
-  if(id==='pve'||id==='pvp')mode=id;
-  else if(id==='Gun'||id==='Sword')weaponTab=id;
-  else if(/^slot[0-3]$/.test(id))physical=Number(id.at(-1));
-  else if(id==='defaults')draft[key]='';
-  else if(/^set[0-4]$/.test(id)){
-    const digit=id.at(-1), list=presetSkills();
-    const allowed=d=>d==='0'||mode==='pvp'||list[d-1].level<=c.level;
-    if(!allowed(digit))return;
-    const slots=[...(draft[key]||'1234')].map(d=>d===digit||!allowed(d)?'0':d);
-    slots[physical]=digit;
-    draft[key]=slots.join('');
-  }else if(id==='saveSkills'){
+  const ok=d=>skillAllowed(presetKind(),mode,c.level,d);
+  const place=(i,d)=>{const next=placeSkill(draft[key],i,d,ok);if(next!==null)draft[key]=next};
+  if(id==='pve'||id==='pvp'){mode=id;pickSkill=null;physical=null}
+  else if(id==='Gun'||id==='Sword'){weaponTab=id;pickSkill=null;physical=null}
+  else if(/^slot[0-3]$/.test(id)){
+    const i=Number(id.at(-1));
+    if(pickSkill&&ok(pickSkill)){place(i,pickSkill);pickSkill=null;physical=i}
+    else{pickSkill=null;physical=physical===i?null:i}
+  }
+  else if(/^set[1-4]$/.test(id)){
+    const d=id.at(-1);
+    if(physical!==null&&ok(d))place(physical,d);
+    else{physical=null;pickSkill=pickSkill===d?null:d}
+  }
+  else if(id==='set0'){if(physical===null)return;place(physical,'0')}
+  else if(id==='defaults'){draft[key]='';pickSkill=null;physical=null}
+  else if(id==='skillsCancel'){draft={...snapshot(expected,c.characterId)};pickSkill=null;physical=null}
+  else if(id==='saveSkills'){
     saving=true;
     try{
       if(!await flush(s)||!active(s))return;
@@ -525,9 +624,15 @@ async function editSkills(s,id){
     }finally{saving=false;if(active(s))status()}
     return;
   }else return;
-  const top=document.querySelector('.content').scrollTop;
+  skillsRender(id);
+}
+function skillsRender(id){
+  const top=document.querySelector('.content')?.scrollTop;
   render();
-  document.querySelector('.content').scrollTop=top;
+  const ct=document.querySelector('.content');
+  if(ct&&top!=null)ct.scrollTop=top;
+  const el=id&&$(id);
+  (el&&!el.disabled?el:$('slot0'))?.focus?.({preventScroll:true});
 }
 
 // ---- 0.1.25 특성 (passive nodes): lobby-only draft, saved only by the explicit button --------------------
@@ -764,12 +869,12 @@ function render(next=page){
   if(next==='skills'&&page!==next){
     expected=session.base;
     draft={...snapshot(expected,selected(session).characterId)};
-    physical=0; mode='pve'; weaponTab=selected(session).job==='gun'?'Gun':'Sword';
+    physical=null; pickSkill=null; mode='pve'; weaponTab=selected(session).job==='gun'?'Gun':'Sword';
   }
   if(next==='nodes'&&page!==next)nodesEnter(session);
   if(next!==page && page==='lobby' && ['skills','nodes','maps','select','info','social','shop'].includes(next) && !history.state?.forestMenu)
     history.pushState({forestMenu:true},'');
-  if(next==='info'&&page!==next){inStorage=false;focusItem=null;selling=null;detailOpen=false;detailKey=null;enhPending=null;enhShop=false;enhMsg='';enhConflict=false}
+  if(next==='info'&&page!==next){inStorage=false;invFilter='all';focusItem=null;selling=null;detailOpen=false;detailKey=null;enhPending=null;enhShop=false;enhMsg='';enhConflict=false}
   if(next==='shop'&&page!==next){enhPending=null;enhMsg='';enhConflict=false;bulkPending=null;bulkMsg='';bulkConflict=false}
   if(next!==page)drawerOpen=false;
   page=next;
@@ -858,7 +963,8 @@ let sheetPopSkip=false;
 const sheetOpen=()=>page==='info'&&!frame&&!!focusItem;
 function sheetHistory(){
   if(sheetOpen()){if(!history.state?.sheet)history.pushState({...history.state,sheet:true},'')}
-  else if(history.state?.sheet){sheetPopSkip=true;history.back()}
+  // 0.1.38: one pending back only (a second render before its popstate must not pop the page entry too).
+  else if(history.state?.sheet&&!sheetPopSkip){sheetPopSkip=true;history.back()}
 }
 function closeSheet(){
   const id=focusItem;
@@ -1094,7 +1200,7 @@ window.onpopstate=()=>{
   else if(selected(session)&&page!=='lobby')render('lobby');
 };
 $('back').onclick=()=>history.state?.hunt?history.back():home();
-$('retry').onclick=()=>session.roster?flush(session):open(session.uid);
+$('retry').onclick=()=>session.roster?flush(session).then(ok=>{if(ok&&page==='info'&&!frame&&!saving)rerenderInventory()}):open(session.uid);
 window.addEventListener('beforeunload',e=>{
   if(session?.dirty){void flush(session);e.preventDefault();e.returnValue=true}
 });
@@ -1144,7 +1250,7 @@ let tabDown=null,tabTap=null;
 const TAB_SLOP=12,TAB_GHOST=800;
 function selectTab(id){inStorage=id==='storage';focusItem=null;detailOpen=false;detailKey=null;enhPending=null;render()}
 // Re-render the inventory in place: keep the list and panel scroll positions, return focus without scrolling.
-const scrollers=['.pack .grid','.content','.inv-body','#item-more'];
+const scrollers=['.pack .grid','.content','.inv-body','.sheet-body','#item-more'];
 function rerenderInventory(focus,reveal){
   const tops=scrollers.map(q=>document.querySelector(q)?.scrollTop);
   render();
@@ -1159,6 +1265,17 @@ function rerenderInventory(focus,reveal){
     if(r.bottom>b.bottom)body.scrollTop+=r.bottom-b.bottom+4;
     else if(r.top<b.top)body.scrollTop-=b.top-r.top+4;
   }
+}
+// 0.1.38: lobby roster edit (equip / unequip / move / sale). The existing change() starts the one immediate flush; we
+// join that same write (flush returns s.writing, never a second commit), then redraw once more so enhancement quotes
+// come from the committed s.base. Failure keeps s.dirty / s.error (retry as before) and the quote stays blocked.
+async function changeRedraw(s,focus){
+  change(s,true);
+  rerenderInventory(focus);
+  await flush(s);
+  if(!active(s)||page!=='info'||frame||saving)return;
+  const a=document.activeElement, item=a?.dataset?.item, inList=!!a?.closest?.('.grid'), mine=$('panel').contains(a)&&a!==$('panel');
+  rerenderInventory(()=>!mine?null:a.id?$(a.id):item?[...document.querySelectorAll('[data-item]')].find(b=>b.dataset.item===item&&!!b.closest('.grid')===inList):null);
 }
 const tabAt=(x,y)=>document.elementFromPoint?.(x,y)?.closest?.('#bag,#storage')?.id;
 $('panel').onpointerdown=e=>{
@@ -1188,6 +1305,8 @@ $('panel').onkeydown=e=>{
     return;
   }
   if(e.key==='Escape'&&page==='shop'&&bulkPending&&!saving){e.preventDefault();bulkPending=null;bulkMsg='취소했습니다 · 판매 안 함';return rerenderInventory(()=>$('bulkPreview'))}
+  // 0.1.38: Escape drops the skill / slot selection (the draft stays).
+  if(e.key==='Escape'&&page==='skills'&&(pickSkill||physical!==null)&&!saving){e.preventDefault();pickSkill=null;physical=null;return skillsRender(e.target?.id)}
   if(e.key==='Escape'&&page==='info'&&focusItem&&!frame&&!saving){
     e.preventDefault();
     return history.state?.sheet?history.back():closeSheet();
@@ -1225,7 +1344,7 @@ $('panel').onclick=async e=>{
   if(id==='menu')return openDrawer();
   if(id==='drawerClose'||id==='drawerScrim')return closeDrawer();
   if(Object.hasOwn(DRAWER_TO,id))return drawerGo(DRAWER_TO[id]);
-  if(page==='skills' && /^(pve|pvp|Sword|Gun|slot[0-3]|set[0-4]|defaults|saveSkills)$/.test(id))return editSkills(s,id);
+  if(page==='skills' && /^(pve|pvp|Sword|Gun|slot[0-3]|set[0-4]|defaults|skillsCancel|saveSkills)$/.test(id))return editSkills(s,id);
   if(page==='shop'){
     if(target.dataset?.goenh){
       // Into the existing real enhancement sheet of that owned item (no shop-side transaction).
@@ -1297,6 +1416,11 @@ $('panel').onclick=async e=>{
   if(page==='info'){
     const c=selected(s);
     if(id==='bag'||id==='storage')return selectTab(id);
+    // 0.1.38 filter: view only; any open selection closes so no action can apply to a now-hidden item.
+    if(/^inv-f-(all|weapon|armor|jewel)$/.test(id)){
+      invFilter=id.slice(6);focusItem=null;selling=null;detailOpen=false;detailKey=null;if(enhPending?.quote.op!=='buy')enhPending=null;
+      return rerenderInventory(()=>$(id));
+    }
     if(target.dataset?.item){
       if(focusItem!==target.dataset.item){selling=null;if(enhPending?.quote.op!=='buy')enhPending=null}
       focusItem=target.dataset.item;
@@ -1318,19 +1442,19 @@ $('panel').onclick=async e=>{
       // Explicit two-step sale of an unequipped rolled weapon. Static items have no sale button.
       if(selling!==focusItem){selling=focusItem;return rerenderInventory(()=>$('sell'))}
       selling=null;
-      if(sell(c,focusItem,enhFor(c)?.locks)){focusItem=null;change(s,true)}
+      if(sell(c,focusItem,enhFor(c)?.locks)){focusItem=null;return changeRedraw(s,()=>$('sell')??$(inStorage?'storage':'bag'))}
       return rerenderInventory(()=>$('sell')??$(inStorage?'storage':'bag'));
     }
     selling=null;
     if(id==='move'&&transfer(c,focusItem,!inStorage)){
-      focusItem=null;change(s,true);return rerenderInventory(()=>$(inStorage?'storage':'bag'));
+      focusItem=null;return changeRedraw(s,()=>$(inStorage?'storage':'bag'));
     }
     if(id==='equip'&&!inStorage&&equip(c,focusItem)){
-      change(s,true);return rerenderInventory(()=>$('details'));
+      return changeRedraw(s,()=>$('details'));
     }
     // 0.1.36: same roster edit + normal merge as equip (no separate transaction, no bypass).
     if(id==='unequip'&&!inStorage&&unequip(c,focusItem)){
-      change(s,true);return rerenderInventory(()=>$('equip')??$('details'));
+      return changeRedraw(s,()=>$('equip')??$('details'));
     }
   }
   const next={'tab-hunt':'maps','tab-info':'info',social:'social',switch:'select',add:'create',home:'lobby',info:'info',hunt:'maps',forest:'forest',shop:'shop'}[id];
@@ -1471,7 +1595,7 @@ async function editLock(s){
     if(!r.ok){enhMsg=r.error?(lockReason[r.error]||reasonOf(r.error)):'저장하지 못했습니다 · 자동 재시도 없음. 최신 기록을 다시 읽어 확인해 주세요.';
       enhConflict=!r.error||r.error==='conflict'||r.error==='forged';return}
     enhConflict=false;
-    enhMsg=(quote.op==='lock'?'🔒 잠금 완료 · 판매·위험 강화에서 보호':'잠금 해제 완료')+' (무료) · '+displayName(item);
+    enhMsg=(quote.op==='lock'?'잠금 완료 · 판매·위험 강화에서 보호':'잠금 해제 완료')+' (무료) · '+displayName(item);
   }catch(e){if(active(s))enhMsg=known2(e)||'최신 기록을 읽지 못했습니다 · 연결 확인 후 다시 시도하세요.'}
   finally{saving=false;if(active(s)&&page==='info'&&!frame)rerenderInventory(()=>$('lockToggle'));else if(active(s))status()}
 }

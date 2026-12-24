@@ -12,7 +12,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.37-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.39-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -1153,7 +1153,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache053-challenge037';
+const BUILD_KEY='cache055-basic039';
 function enter(mode='ordinary'){
   const m=huntMode(mode);
   if(!m)return;

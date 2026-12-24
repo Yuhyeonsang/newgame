@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.37-goblin';
+export const VERSION = '0.1.39-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -884,6 +884,13 @@ export function nodesLaunch(state,c){
 // riskTable.weapon.odds[k] = [success,maintain,destroy] % for the target rank k+4 (current rank k+3, rolled weapons only,
 // after the safe +3); riskTable.jewel.odds[k] = same for the target rank k+1 (rolled jewelry only). gold / stones = the
 // direct cost of that attempt, charged on every outcome.
+// 0.1.39 (native-matched, manifest enhance031 must equal this exactly): weapon targets +6..+10 harder and dearer
+// ([60,25,15] [50,30,20] [40,30,30] [30,30,40] [25,30,45]; direct 600/900/1400/2200/3500G + 4/5/6/8/10 stones, all-in at
+// the 80G shop 920/1300/1880/2840/4300G); +4/+5, safe, jewelry and armor unchanged. Same ids, ranks, v2 record, quote and
+// exact-revision CAS (no new schema, no extra fence): existing +9/+10 ranks stay as they are. A fresh client quotes and
+// verifies with this table; an old cached client still carries the 0.1.38 table and may quote cheaper against the latest
+// roster (client-side rules only, no server enforcement is claimed). Lifetime from +3 (retry until success or destroy):
+// P(reach +9) = 0.120466, P(reach +10) = 0.043024.
 const ENH_ARMOR=freeze(['torso','legs','feet']), ENH_JEWEL=freeze(['neck','ears','ring']);
 export const ENHANCE = freeze({version:1, key:'forestEnhance031', write:false, maxRank:3, weaponPct:freeze([0,10,20,30,40,52,64,77,92,108,126]), armorHp:1, armorCap:6,
   maxStones:9999, maxBytes:8192, slots:freeze(['weapon',...ENH_ARMOR]),
@@ -892,8 +899,8 @@ export const ENHANCE = freeze({version:1, key:'forestEnhance031', write:false, m
   jewelHp:freeze({neck:2,ears:1,ring:1}), jewelDef:freeze({neck:0,ears:1,ring:0}), ringDiv:15, jewelCap:15,
   maxWrapper:8192, risk:true,
   riskTable:freeze({
-    weapon:freeze({from:3,odds:freeze([[80,15,5],[75,18,7],[70,20,10],[65,22,13],[55,27,18],[45,32,23],[35,35,30]].map(freeze)),
-      gold:freeze([120,260,340,560,840,1220,1880]),stones:freeze([2,2,3,3,4,5,6])}),
+    weapon:freeze({from:3,odds:freeze([[80,15,5],[75,18,7],[60,25,15],[50,30,20],[40,30,30],[30,30,40],[25,30,45]].map(freeze)),
+      gold:freeze([120,260,600,900,1400,2200,3500]),stones:freeze([2,2,4,5,6,8,10])}),
     jewel:freeze({from:0,odds:freeze([[85,10,5],[75,15,10],[65,20,15],[55,25,20],[45,30,25]].map(freeze)),
       gold:freeze([90,135,210,320,500]),stones:freeze([1,2,2,3,4])})})});
 export const ENH_KEY=ENHANCE.key;
@@ -1066,7 +1073,7 @@ export function enhanceLaunch(state,c){
 // the record as version 2 (created if absent / v1, never downgraded): 0.1.31/0.1.32 fail closed on it, 0.1.33/0.1.34
 // merge only at the exact revision, so a stale tab cannot resurrect a destroyed item. Client-side rules only (no paid
 // currency, no server authority claim).
-export const ENHANCE_RELEASE='0.1.35';
+export const ENHANCE_RELEASE='0.1.39';
 export const ENHANCE_ACTIONS=true;
 export const ENH_RISK=true;
 export const ENH_SHOP=freeze({price:80,packs:freeze([1,5])});
@@ -1242,7 +1249,9 @@ export function saveEnhancement(doc,base,quote,roll){
 // saveEnhancement requires the exact revision always, so a stale tab can neither resurrect sold items nor sell / risk an
 // item locked after it loaded. (Client-side rules only: a pre-0.1.31 client never knew locks; not server enforcement.)
 // 0.1.38: label only (compact icon inventory and skill-registration UI); VERSION stays the 0.1.37 native.
-export const UI_RELEASE='0.1.38';
+// 0.1.39: VERSION = the 0.1.39 native (weapon basic-attack range data; display/guide read it from the manifest) and the
+// harder weapon +6..+10 riskTable above; BRIDGE, ids, record versions and all 0.1.38 UI unchanged.
+export const UI_RELEASE='0.1.39';
 export const LOCK_WRITES036=true;
 export const BULK_SOURCES=freeze(['bag','storage']);
 export const BULK_GRADES=freeze([1,2,3,4]);

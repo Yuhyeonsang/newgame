@@ -1,18 +1,25 @@
-import {connect} from './auth.js?v=030-goblin';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache056-basic039';
+import {connect} from './auth.js?v=040-growth';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache058-growth040c3';
+import * as FX from './forest.js?v=cache058-growth040c3';
+import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=040-growth';
+import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=040-growth';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
 const key='nightRift.guest.forestRoster015';
 // frameMode: 'pve' (hunt) or 'pvp' (1대1 연습). pvpConfig exists only while a matching pvp frame is attached.
 let auth, session, frame, frameMode=null, pvpConfig=null, page='login', job='greatsword', ready=false, notice='';
+// 0.1.40 growth (C1): frameMode 'growth'. `growth` = {config, grant, characterId, revision} exists only while a growth frame is
+// attached; the one-shot grant (opaque ticket) lives only in this module closure. Production stays disabled (GROWTH_ENABLED).
+let growth=null, growthNotice='', growthLast=null, growthFailed=false;
+const growthLobby=createGrowthLobby({fetch:(u,i)=>fetch(u,i)});
 const selected=s=>s?.roster?.characters.find(c=>c.characterId===s.roster.selectedId);
 const active=s=>s && s===session && (!s.uid || auth?.uid()===s.uid);
 const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.39-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.40-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -811,7 +818,7 @@ function status(){
   const s=session;
   $('retry').hidden=!s?.error;
   // Active PvP never touches the save, so don't show a leftover PvE "saved" state there.
-  $('status').textContent=notice || s?.error || (frameMode==='pvp' ? '연습 대전 · 성장 저장 없음' : !s ?(ready?'모험을 시작하세요':'로그인 상태 확인 중…') :
+  $('status').textContent=notice || s?.error || (frameMode==='pvp' ? '연습 대전 · 성장 저장 없음' : frameMode==='growth' ? '성장 대전 · 보상·기록 저장 없음' : !s ?(ready?'모험을 시작하세요':'로그인 상태 확인 중…') :
     !s.roster?'캐릭터 확인 중…':s.dirty?'저장 대기 중 · 창을 닫지 마세요':
     (s.uid?'Google 계정':'게스트 · 이 기기')+(s.saved?' · 저장 완료':''));
 }
@@ -911,17 +918,31 @@ function render(next=page){
     case 'skills':html=presetMenu(c);break;
     case 'nodes':html=nodesMenu(c);break;
     case 'info':html=inventory(c);break;
-    case 'social':
-      html=`<h2>소셜</h2>
+    case 'social':{
+      // 0.1.40: signed-in users see the growth duel first (real level/gear stats, server-verified); practice stays optional.
+      const gm=socialModel({signedIn:!!session?.uid}), open=gm.growth==='open', off=open?'':' disabled';
+      const growthHtml=gm.growth==='hidden'?'':
+        `<strong>성장 대전 · 실제 레벨·장비 능력치<br>서버가 저장된 캐릭터를 확인한 뒤 참가합니다</strong>
+        <div>선택한 캐릭터의 저장된 레벨·장비·강화·PvP 스킬 배치로 참가합니다. 보상·랭크 변화는 없습니다.</div>
+        ${gm.note?'<div role="note">'+esc(gm.note)+'</div>':''}
+        ${growthLobby.pending?'<div role="status">성장 대전 입장 확인 중…</div><button id="growthCancel">입장 취소</button>':
+          `<button id="growthQuick" class="primary"${off}>성장 빠른 대전</button><button id="growthCreate"${off}>성장 방 만들기</button>
+        <label for="growthCode">성장 대전 방 코드 · 영문 대문자·숫자 8자 (I·O·0·1 제외)</label>
+        <input id="growthCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD2345"${off}>
+        <button id="growthJoin"${off}>성장 방 참가</button>`}
+        ${growthNotice?'<div role="alert">'+esc(growthNotice)+'</div>':''}
+        ${open&&growthFailed&&growthLast&&!growthLobby.pending?'<button id="growthRetry">다시 시도</button>':''}
+        <h3>1대1 연습 (선택)</h3>`;
+      html=`<h2>소셜</h2>`+growthHtml+(gm.note&&gm.growth==='hidden'?'<div role="note">'+esc(gm.note)+'</div>':'')+`
         <strong>1대1 연습 · 일반 능력치<br>저장한 PvP 연습 스킬 배치로 참가합니다</strong>
         <div>현재 무기와 옷차림으로 참가합니다. 능력치는 모두 같은 일반 능력치입니다.</div>
         <div>랭크·경험치·장비·금화 등 PvE 보상 없음 · 사냥 기록에 저장되지 않습니다.<br>무료 소규모 테스트로 참여 인원이 제한될 수 있습니다.</div>
-        ${button('pvpQuick','빠른 대전',true)}${button('pvpCreate','방 만들기')}
+        ${button('pvpQuick','빠른 대전',gm.growth!=='open')}${button('pvpCreate','방 만들기')}
         <label for="pvpCode">친구 방 코드 · 영문 대문자·숫자 8자 (I·O·0·1 제외)</label>
         <input id="pvpCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD2345">
         ${button('pvpJoin','친구 방 참가')}
         <div>← 로비 버튼이나 뒤로 가기로 대전을 나오면 이 화면으로 돌아옵니다.</div>
-        <div class="row"><button disabled>친구 · 준비 중</button><button disabled>파티 · 준비 중</button></div>`;break;
+        <div class="row"><button disabled>친구 · 준비 중</button><button disabled>파티 · 준비 중</button></div>`;break;}
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
       // 0.1.37: ordinary hunt (unchanged) or the optional deep challenge; recommendation only, never a level gate.
@@ -979,8 +1000,17 @@ function leavePvp(f){
   f.dataset.pvpLeft='1';
   try{const w=f.contentWindow;if(w&&typeof w.ForestPvpLeave==='function')w.ForestPvpLeave()}catch{}
 }
+// Terminal, idempotent growth teardown: the config and any unclaimed grant are dropped first, then the frame adapter leaves.
+function leaveGrowth(f){
+  growth=null;
+  if(!f||f.dataset.growthLeft)return;
+  f.dataset.growthLeft='1';
+  try{const w=f.contentWindow;if(w&&typeof w.ForestGrowthLeave==='function')w.ForestGrowthLeave()}catch{}
+}
 function detach(){
   if(frameMode==='pvp')leavePvp(frame);
+  if(frameMode==='growth')leaveGrowth(frame);
+  growth=null;
   pvpConfig=null; frameMode=null; nodesFrozen=null; enhanceFrozen=null; challengeFrozen=null;
   frame?.remove(); frame=null;
   document.body.classList.remove('play');
@@ -990,6 +1020,7 @@ function detach(){
 }
 async function open(uid){
   detach();
+  growthLobby.cancel();growthNotice='';growthLast=null;growthFailed=false;
   clearTimeout(session?.timer);
   notice=session?.dirty?'로그인 상태 변경으로 저장하지 못한 진행이 있습니다.':'';
   if(uid===undefined){session=null;render('login');return}
@@ -1121,6 +1152,22 @@ window.RiftPvpConfig=(version,source)=>{
   if(frameMode!=='pvp'||!pvpConfig||!active(session)||!matchingFrame('pvp',version,source)||!validPvpConfig(pvpConfig))return null;
   return Object.freeze({...pvpConfig});
 };
+// 0.1.40 growth bridges (C1; separate from the practice RiftPvpConfig and from every PvE bridge). Only the attached matching
+// growth frame, only while the lobby identity is still the one the ticket was minted for (same signed-in user, selected
+// character, committed revision, nothing pending). Config: frozen {op[, code], expected}. Ticket: one-shot, then gone.
+const growthIdentity=s=>active(s)&&!!s.uid&&!s.dirty&&!s.leaving&&!!s.roster&&!!s.base?{characterId:s.roster.selectedId,revision:s.base.revision}:null;
+function growthMatch(version,source){
+  const id=growthIdentity(session);
+  return frameMode==='growth'&&!!growth&&matchingFrame('growth',version,source)&&!!id&&
+    id.characterId===growth.characterId&&id.revision===growth.revision;
+}
+window.RiftGrowthConfig=(version,source)=>growthMatch(version,source)?growth.config:null;
+window.RiftGrowthTicket=(version,source)=>{
+  if(!growthMatch(version,source)||!growth.grant)return null;
+  const g=growth.grant;
+  growth.grant=null;
+  return Promise.resolve({ticket:g.ticket,expiresAt:g.expiresAt});
+};
 window.RiftForestSave=(p,version,source)=>{
   const s=session;
   if(frameMode==='pvp'||!active(s)||!matchingFrame('pve',version,source)||!Array.isArray(p?.storage)||s.leaving)return false;
@@ -1153,7 +1200,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache055-basic039';
+const BUILD_KEY='cache058-growth040c3';
 function enter(mode='ordinary'){
   const m=huntMode(mode);
   if(!m)return;
@@ -1170,9 +1217,47 @@ function enterPvp(config){
   pvpConfig=config;
   attach('pvp','1대1 연습','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY+'&mode=pvp');
 }
+// 0.1.40 growth frame: same Unity page, explicit growth mode; nothing of the save is handed over beyond the frozen config.
+function enterGrowth(r){
+  frozen=undefined; nodesFrozen=null; enhanceFrozen=null; challengeFrozen=null; pvpConfig=null;
+  growth={config:r.config,grant:r.grant,characterId:r.characterId,revision:r.revision};
+  attach('growth','성장 대전','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY+'&mode=growth');
+}
+async function startGrowth(s,req){
+  growthNotice='';growthFailed=false;
+  const run=growthLobby.enter({op:req.op,code:req.code,signedIn:!!s.uid,
+    async prepare(){
+      // Exact saved revision: flush, then re-read from the server; anything pending, migrated or different is stale.
+      if(!await flush(s)||!active(s))return {ok:false,code:'saveFailed'};
+      const latest=decode(await auth.read(s.uid));
+      if(!active(s))return {ok:false,code:'saveFailed'};
+      if(s.dirty||latest.migrated||latest.revision!==s.base.revision||JSON.stringify(latest.roster)!==JSON.stringify(s.roster))return {ok:false,code:'stale'};
+      const id=s.roster.selectedId, expected=expectedGrowth(FX,latest,id);
+      return expected?{ok:true,characterId:id,revision:latest.revision,expected}:{ok:false,code:'expected'};
+    },
+    token:()=>auth.token(s.uid),
+    current:()=>page==='social'&&!frame?growthIdentity(s):null});
+  render('social');
+  const r=await run;
+  if(!active(s))return;
+  if(!r.ok){
+    if(page==='social'&&!frame){growthNotice=r.message;growthFailed=r.code!=='cancelled';render('social')}
+    return;
+  }
+  if(page!=='social'||frame)return;
+  enterGrowth(r);
+}
 async function home(){
   const s=session;
   if(!frame||s.leaving)return;
+  if(frameMode==='growth'){
+    // Leaving growth never writes the gameplay save.
+    leaveGrowth(frame);
+    detach();render('social');
+    if(history.state?.hunt)history.replaceState({forestMenu:true},'');
+    else if(!history.state?.forestMenu)history.pushState({forestMenu:true},'');
+    return;
+  }
   if(frameMode==='pvp'){
     // Leaving PvP never writes the gameplay save.
     leavePvp(frame);
@@ -1377,6 +1462,20 @@ $('panel').onclick=async e=>{
     }finally{target.disabled=false}
     return;
   }
+  const growthOp={growthQuick:'quick',growthCreate:'create',growthJoin:'join'}[id];
+  if((growthOp||id==='growthRetry')&&page==='social'){
+    const req=growthOp?{op:growthOp,code:growthOp==='join'?$('growthCode')?.value:undefined}:growthLast;
+    if(!req)return;
+    if(req.op==='join'&&!validRoomCode(req.code)){
+      growthNotice=messageFor('code');growthFailed=false;
+      if($('growthCode')){$('growthCode').setCustomValidity(growthNotice);$('growthCode').reportValidity()}
+      render('social');
+      return;
+    }
+    growthLast=req;
+    return startGrowth(s,req);
+  }
+  if(id==='growthCancel'&&page==='social'){growthLobby.cancel();growthNotice=messageFor('cancelled');growthFailed=false;render('social');return}
   const pvpOp={pvpQuick:'quick',pvpCreate:'create',pvpJoin:'join'}[id];
   if(pvpOp&&page==='social'){
     // Raw code exactly as typed; nothing else from the input is ever used.

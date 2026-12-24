@@ -29,6 +29,15 @@ export async function connect(observe, failed) {
         return next;
       });
     },
+    // 0.1.40 growth: the CURRENT user's Firebase ID token, only when it is still the given signed-in user. Returned to the
+    // caller's local scope for one ticket POST header; never stored, logged or put in a URL.
+    async token(uid) {
+      const user = auth.currentUser;
+      if (!user || user.uid !== uid) throw Error();
+      const t = await user.getIdToken();
+      if (auth.currentUser !== user) throw Error();
+      return t;
+    },
     login: () => sdk.signInWithPopup(auth,new sdk.GoogleAuthProvider()),
     logout: () => sdk.signOut(auth)
   };

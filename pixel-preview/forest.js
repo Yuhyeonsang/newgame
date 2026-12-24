@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.39-goblin';
+export const VERSION = '0.1.40-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -1251,6 +1251,7 @@ export function saveEnhancement(doc,base,quote,roll){
 // 0.1.38: label only (compact icon inventory and skill-registration UI); VERSION stays the 0.1.37 native.
 // 0.1.39: VERSION = the 0.1.39 native (weapon basic-attack range data; display/guide read it from the manifest) and the
 // harder weapon +6..+10 riskTable above; BRIDGE, ids, record versions and all 0.1.38 UI unchanged.
+// 0.1.40: VERSION = the 0.1.40 native (growth PvP renderer; manifest unchanged except game.version).
 export const UI_RELEASE='0.1.39';
 export const LOCK_WRITES036=true;
 export const BULK_SOURCES=freeze(['bag','storage']);

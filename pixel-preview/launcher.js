@@ -1,8 +1,10 @@
-import {connect} from './auth.js?v=cache061-motion043';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache061-motion043';
-import * as FX from './forest.js?v=cache061-motion043';
-import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache061-motion043';
-import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache061-motion043';
+import {connect} from './auth.js?v=cache062-replay051';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache062-replay051';
+import * as FX from './forest.js?v=cache062-replay051';
+import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache062-replay051';
+import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache062-replay051';
+import {createR1Lobby} from './pvp-growth-r1/lobby.mjs?v=r1-048';
+import {r1OptIn} from './pvp-growth-r1/protocol.mjs?v=r1-048';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -12,14 +14,17 @@ let auth, session, frame, frameMode=null, pvpConfig=null, page='login', job='gre
 // 0.1.40 growth (C1): frameMode 'growth'. `growth` = {config, grant, characterId, revision} exists only while a growth frame is
 // attached; the one-shot grant (opaque ticket) lives only in this module closure. Production stays disabled (GROWTH_ENABLED).
 let growth=null, growthNotice='', growthLast=null, growthFailed=false;
-const growthLobby=createGrowthLobby({fetch:(u,i)=>fetch(u,i)});
+// 0.1.48 r1 (owner-input replay) explicit test opt-in: only index.html?growth=r1 (optional &diag=1). Default = the unchanged v3 lobby.
+// r1 uses the SAME lobby/ticket flow (Firebase token, flush + exact re-read) re-targeted to /growth/r1/ticket; never both.
+const GROWTH_R1=r1OptIn(location.search);
+const growthLobby=GROWTH_R1.r1?createR1Lobby({fetch:(u,i)=>fetch(u,i)}):createGrowthLobby({fetch:(u,i)=>fetch(u,i)});
 const selected=s=>s?.roster?.characters.find(c=>c.characterId===s.roster.selectedId);
 const active=s=>s && s===session && (!s.uid || auth?.uid()===s.uid);
 const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.43-goblin/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.43-goblin-r1test/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -925,6 +930,7 @@ function render(next=page){
         `<strong>성장 대전 · 실제 레벨·장비 능력치<br>서버가 저장된 캐릭터를 확인한 뒤 참가합니다</strong>
         <div>선택한 캐릭터의 저장된 레벨·장비·강화·PvP 스킬 배치로 참가합니다. 보상·랭크 변화는 없습니다.</div>
         ${gm.note?'<div role="note">'+esc(gm.note)+'</div>':''}
+        ${GROWTH_R1.r1?'<div role="note">테스트 모드 · 새 이동 동기화(r1) 서버로 참가합니다</div>':''}
         ${growthLobby.pending?'<div role="status">성장 대전 입장 확인 중…</div><button id="growthCancel">입장 취소</button>':
           `<button id="growthQuick" class="primary"${off}>성장 빠른 대전</button><button id="growthCreate"${off}>성장 방 만들기</button>
         <label for="growthCode">성장 대전 방 코드 · 영문 대문자·숫자 8자 (I·O·0·1 제외)</label>
@@ -1162,6 +1168,8 @@ function growthMatch(version,source){
     id.characterId===growth.characterId&&id.revision===growth.revision;
 }
 window.RiftGrowthConfig=(version,source)=>growthMatch(version,source)?growth.config:null;
+// 0.1.48: which growth contract minted the attached frame's ticket ('v3' default, 'r1' only via the explicit opt-in lobby).
+window.RiftGrowthCohort=(version,source)=>growthMatch(version,source)?Object.freeze({cohort:growth.cohort,diag:growth.cohort==='r1'&&GROWTH_R1.diag}):null;
 window.RiftGrowthTicket=(version,source)=>{
   if(!growthMatch(version,source)||!growth.grant)return null;
   const g=growth.grant;
@@ -1200,7 +1208,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache061-motion043';
+const BUILD_KEY='cache062-replay051';
 function enter(mode='ordinary'){
   const m=huntMode(mode);
   if(!m)return;
@@ -1220,7 +1228,7 @@ function enterPvp(config){
 // 0.1.40 growth frame: same Unity page, explicit growth mode; nothing of the save is handed over beyond the frozen config.
 function enterGrowth(r){
   frozen=undefined; nodesFrozen=null; enhanceFrozen=null; challengeFrozen=null; pvpConfig=null;
-  growth={config:r.config,grant:r.grant,characterId:r.characterId,revision:r.revision};
+  growth={config:r.config,grant:r.grant,characterId:r.characterId,revision:r.revision,cohort:GROWTH_R1.r1?'r1':'v3'};
   attach('growth','성장 대전','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY+'&mode=growth');
 }
 async function startGrowth(s,req){

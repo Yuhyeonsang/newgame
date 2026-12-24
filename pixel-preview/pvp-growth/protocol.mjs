@@ -1,16 +1,18 @@
-// Night Rift growth PvP — Stage C1 browser protocol (standalone static module: no imports, no server code, no I/O).
-// Wire: `night-rift-growth-v1`. Strict, bounded validation of server frames (mirror of growth-c1/protocol.mjs parseFrame plus
+// Night Rift growth PvP — 0.1.41 browser protocol (standalone static module: no imports, no server code, no I/O).
+// Wire: `night-rift-growth-v2` ONLY (0.1.41 균열참 two-dash chain; distinct /growth/v2/ticket + /growth/v2/ws routes). This
+// client never negotiates the legacy v1 cohort: a v1 echo, frame or DTO is a protocol error (refresh-required, fail closed). Strict, bounded validation of server frames (mirror of growth-c1/protocol.mjs parseFrame plus
 // browser-side unit checks) and the sanitized C2 snapshot mapping (world units / .038 -> existing v4 arena pixels).
 // The practice v4 module (../pvp-unity/protocol.mjs) is untouched; nothing here is shared with it at runtime.
 
 /** Production safety flag: growth stays disabled until the C2 native build consumes ForestGrowth*. Tests inject their own. */
 export const GROWTH_ENABLED = true;
-export const GROWTH_PROTOCOL = 'night-rift-growth-v1';
+export const GROWTH_PROTOCOL = 'night-rift-growth-v2';
+export const FRAME_VERSION = 2;
 // Existing v4 production Worker origin, used as a constant only (C1 performs no real network; tests mock fetch + sockets).
 export const WORKER_ORIGIN = 'https://night-rift-pvp-alpha.dbgustkd9425.workers.dev';
 export const PAGES_ORIGIN = 'https://yuhyeonsang.github.io';
-export const TICKET_URL = WORKER_ORIGIN + '/growth/ticket';
-export const WS_URL = 'wss://' + WORKER_ORIGIN.slice(8) + '/growth/ws';
+export const TICKET_URL = WORKER_ORIGIN + '/growth/v2/ticket';
+export const WS_URL = 'wss://' + WORKER_ORIGIN.slice(8) + '/growth/v2/ws';
 export const TICKET_PREFIX = 't.';
 export const TICKET_RE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;      // B1: 32 random bytes, canonical unpadded base64url
 export const TICKET_TTL_MAX_S = 120;
@@ -29,11 +31,12 @@ export const HOLD = Object.freeze({rift_cleave: 'range', star_fall: 'range', bre
 export const LOCK = Object.freeze({rift_cleave: 380, star_fall: 780, whirl_cut: 1200, break_shot: 480, rapid_fire: 650, pierce_shot: 580,
   guard_stance: 620, emergency_roll: 420});
 // Moving skills: |move| in world units and the dash window (ms after cast). 'range' holds scale travel 50%..100%.
-export const DASH = Object.freeze({rift_cleave: Object.freeze({move: 2.6, from: 80, to: 200}), star_fall: Object.freeze({move: 4, from: 180, to: 520}),
+// 0.1.41 v2: 균열참 travels 0.8 (tap) .. 1.6 u per dash (server rules RIFT2); the others are the unchanged v1 values.
+export const DASH = Object.freeze({rift_cleave: Object.freeze({move: 1.6, from: 80, to: 200}), star_fall: Object.freeze({move: 4, from: 180, to: 520}),
   break_shot: Object.freeze({move: 2.2, from: 50, to: 220}), emergency_roll: Object.freeze({move: 2.4, from: 20, to: 220})});
 export const WINDUP = Object.freeze({sword: 150, gun: 100});
 export const TIMING = Object.freeze({matchMs: 75000, counterMs: 150, mobilityMs: 1500, readyMax: 750, cdMax: 12000, fxAge: 600,
-  queueMs: 60000, hostMs: 300000, statusMax: 60000, maxHpMin: 20});
+  queueMs: 60000, hostMs: 300000, statusMax: 60000, maxHpMin: 20, leaseMs: 1200});
 const SHOT_IDS = ['break_shot', 'rapid_fire', 'pierce_shot'];
 const FX_TYPES = ['cast', 'strike', 'hit', 'swing', 'block', 'perfect', 'counter', 'riposte', 'stun'];
 const MAX_REACH = {range: 4, shot: 12};
@@ -77,8 +80,18 @@ function dashOk(id, d) {
   if (!exactKeys(d, ['angle', 'dist', 'from', 'to']) || !ang(d.angle) || d.from !== DASH[id].from || d.to !== DASH[id].to) return false;
   return num(d.dist, travel(id, 0) - 0.0005, travel(id, 500) + 0.0005);
 }
+/** v2 chain: null | {slot, dash 1|2, open 0..1200}; rift slot only; open > 0 only for dash 1 with no effect; cooldown held. */
+function chainOk(p, v) {
+  const c = v.chain;
+  if (c === null) return true;
+  if (!exactKeys(c, ['slot', 'dash', 'open']) || !int(c.slot, 1, 4) || p.loadout[c.slot - 1] !== 'rift_cleave' || !int(c.dash, 1, 2) ||
+      !int(c.open, 0, TIMING.leaseMs)) return false;
+  if (c.open > 0 && (c.dash !== 1 || v.effect !== null)) return false;
+  if (c.open === 0 && !(v.effect && v.effect.id === 'rift_cleave' && v.effect.slot === c.slot)) return false;
+  return p.cd[c.slot - 1] > 0;
+}
 function visual(p, v) {
-  if (!exactKeys(v, ['effect', 'wind', 'contact', 'ready', 'counter', 'mobility'])) return false;
+  if (!exactKeys(v, ['effect', 'wind', 'contact', 'ready', 'counter', 'mobility', 'chain']) || !chainOk(p, v)) return false;
   const e = v.effect, w = v.wind, c = v.contact, k = v.counter;
   if (e !== null && (!exactKeys(e, ['id', 'slot', 'angle', 'elapsed', 'left', 'dash']) || !int(e.slot, 1, 4) || p.loadout[e.slot - 1] !== e.id ||
     e.id === 'guard_stance' || !ang(e.angle) || !int(e.left, 1, LOCK[e.id]) || e.elapsed !== LOCK[e.id] - e.left || !(p.cd[e.slot - 1] > 0) ||
@@ -112,7 +125,7 @@ export function parseServerFrame(raw) {
   let f;
   try { f = JSON.parse(raw); } catch { return null; }
   if (!plain(f) || !Object.hasOwn(EXTRA, f.state) || !exactKeys(f, [...BASE, ...EXTRA[f.state]])) return null;
-  if (f.v !== 1 || typeof f.n !== 'string' || !/^[0-9a-f-]{36}$/.test(f.n) || ![null, 'disparity'].includes(f.warn)) return null;
+  if (f.v !== FRAME_VERSION || typeof f.n !== 'string' || !/^[0-9a-f-]{36}$/.test(f.n) || ![null, 'disparity'].includes(f.warn)) return null;
   if (!ERRORS.includes(f.error) || (f.state !== 'closed' && f.error !== null)) return null;
   if (f.state !== 'done' ? f.result !== null : !['win', 'loss', 'draw', 'void'].includes(f.result)) return null;
   if (f.state === 'host' ? !validCode(f.code) : f.code !== null) return null;
@@ -151,17 +164,17 @@ function playerOut(p) {
     loadout: [...p.loadout], cd: [...p.cd],
     fx: p.fx.map(e => ({n: e.n, age: e.age, id: e.id, type: e.type, angle: e.angle, x: fx(e.x), y: fy(e.y)})),
     vis: {effect: effectOut(p.vis.effect), wind: p.vis.wind && {...p.vis.wind}, contact: p.vis.contact && {...p.vis.contact},
-      ready: p.vis.ready, counter: p.vis.counter && {...p.vis.counter}, mobility: p.vis.mobility},
+      ready: p.vis.ready, counter: p.vis.counter && {...p.vis.counter}, mobility: p.vis.mobility, chain: p.vis.chain && {...p.vis.chain}},
   };
 }
 /**
  * Sanitized C2 snapshot of a validated server frame (fresh object; no frame nonce, no ticket, no identity).
- *  fight:   {mode:'growth', v:1, state:'fight', left, me, warn, players:[P, P], shots:[S]}
+ *  fight:   {mode:'growth', v:2, state:'fight', left, me, warn, players:[P, P], shots:[S]}   (P.vis.chain: v2 chain state)
  *  queue:   {mode, v, state:'queue', left}       host: {mode, v, state:'host', left, code}
  *  done:    {mode, v, state:'done', result, reason, frac}   expired: {mode, v, state:'expired'}   closed: {mode, v, state:'closed', error}
  */
 export function toSnapshot(f) {
-  const head = {mode: 'growth', v: 1, state: f.state};
+  const head = {mode: 'growth', v: FRAME_VERSION, state: f.state};
   switch (f.state) {
     case 'fight': return {...head, left: f.left, me: f.me, warn: f.warn, players: f.players.map(playerOut),
       shots: f.shots.map(s => ({i: s.i, id: s.id, x: ax(s.x), y: ay(s.y), dx: s.dx, dy: s.dy, special: s.special, left: pxr(s.left)}))};
@@ -172,9 +185,9 @@ export function toSnapshot(f) {
     default: return head;
   }
 }
-/** Local (client-generated) states handed to C2 as {mode:'growth', v:1, state}. */
+/** Local (client-generated) states handed to the native renderer as {mode:'growth', v:2, state}. */
 export const LOCAL_STATES = Object.freeze(['connecting', 'offline', 'disabled', 'left', 'cancelled', 'ticket-expired', 'mismatch', 'protocol']);
-export const localSnapshot = state => ({mode: 'growth', v: 1, state});
+export const localSnapshot = state => ({mode: 'growth', v: FRAME_VERSION, state});
 
 // ---- expected identity (verification only; the server never receives it) -------------------------------------------------
 const PART_OF_BASE = Object.freeze({pants_leather: 1, shoes_leather: 2, torso_leather: 4});
@@ -205,7 +218,7 @@ export const validExpected = e => exactKeys(e, ['kind', 'level', 'mask', 'slots'
   int(e.level, 1, 100) && int(e.mask, 0, 7) && typeof e.slots === 'string' && /^[0-4]{4}$/.test(e.slots) && validLoadout(e.kind, e.loadout) &&
   e.loadout.every((id, i) => (id === null) === (e.slots[i] === '0') && (id === null || KIT[e.kind][Number(e.slots[i]) - 1] === id));
 
-// ---- ticket request / reply (B1 POST /growth/ticket) --------------------------------------------------------------------------
+// ---- ticket request / reply (POST /growth/v2/ticket; same body and replies as the B1 ticket route) --------------------------------------------------------------------------
 const CHARACTER_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 /** Exact B1 body {op, characterId, expectedRevision[, code only for join]} — never stats, kind, gear or slots. */
 export function ticketBody(op, characterId, expectedRevision, code) {

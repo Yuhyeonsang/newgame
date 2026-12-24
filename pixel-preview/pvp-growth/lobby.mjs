@@ -1,9 +1,9 @@
 // Night Rift growth PvP — Stage C1 lobby ticket flow (standalone; imports only ./protocol.mjs). All I/O is injected.
 // Order: enabled + signed in -> exact saved revision flush (prepare) -> identity unchanged -> current-user ID token ->
-// one transient HTTPS POST /growth/ticket {op, characterId, expectedRevision[, code]} -> identity unchanged again -> grant.
+// one transient HTTPS POST /growth/v2/ticket {op, characterId, expectedRevision[, code]} -> identity unchanged again -> grant.
 // The bearer token lives only in this call's locals; the ticket is returned once to the caller's closure. Nothing is logged,
 // stored, or put in a URL. Never falls back to stale data: any mismatch is a Korean error and a fresh retry.
-import {GROWTH_ENABLED, TICKET_URL, ticketBody, parseTicketReply, validExpected, validCode, messageFor} from './protocol.mjs';
+import {GROWTH_ENABLED, TICKET_URL, ticketBody, parseTicketReply, validExpected, validCode, messageFor} from './protocol.mjs?v=cache059-rift041';
 
 export const TICKET_TIMEOUT_MS = 15000;
 export const EXPIRY_MARGIN_MS = 10000;          // a grant is treated as expired 10 s early (clock skew + Unity boot)

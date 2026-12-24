@@ -1,8 +1,8 @@
 // Night Rift growth PvP — Stage C1 browser socket client (standalone; imports only ./protocol.mjs).
-// One WSS per explicit start: Sec-WebSocket-Protocol = [night-rift-growth-v2, t.<opaque ticket>]; the server must echo ONLY
-// night-rift-growth-v2 (0.1.41; never the legacy v1 cohort). The ticket is claimed at connect time from an injected closure, used once for the constructor and
+// One WSS per explicit start: Sec-WebSocket-Protocol = [night-rift-growth-v3, t.<opaque ticket>]; the server must echo ONLY
+// night-rift-growth-v3 (0.1.42; never the legacy v1 / v2 cohorts). The ticket is claimed at connect time from an injected closure, used once for the constructor and
 // dropped; it never enters a URL, frame, log or storage. Client ops: input / action / charge / release / abort / cancel / ack.
-import {GROWTH_PROTOCOL, TICKET_PREFIX, WS_URL, HOLD, parseServerFrame, toSnapshot, localSnapshot, validTicket, validExpected} from './protocol.mjs?v=cache059-rift041';
+import {GROWTH_PROTOCOL, TICKET_PREFIX, WS_URL, HOLD, parseServerFrame, toSnapshot, localSnapshot, validTicket, validExpected} from './protocol.mjs?v=cache060-rift042';
 
 const integer = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 function axes(x, y) {

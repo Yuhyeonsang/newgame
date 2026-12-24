@@ -1,0 +1,5 @@
+NIGHT RIFT / Goblin Forest
+0.1.42-goblin
+NR-0.1.42-goblin
+Unity 6000.3.30f1
+Goblin Forest local playtest

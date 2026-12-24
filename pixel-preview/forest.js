@@ -1,5 +1,5 @@
 import {NODE_BY_ID,budgetForLevel,parseCanonical,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
-export const VERSION = '0.1.41-goblin';
+export const VERSION = '0.1.42-goblin';
 export const BRIDGE = '032-goblin';
 export const SLOTS = [['weapon','무기'],['torso','상의'],['legs','바지'],['feet','신발'],['neck','목걸이'],['ears','귀걸이'],['ring','반지']];
 // Static catalog labels. Rolled instances use their own grade names (일반/희귀/레어/전설) and colors,
@@ -79,7 +79,7 @@ const ALL_TARGETS = -1;
 const skill=(id,nameKo,kind,slot,level,cooldown,duration,events,mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo)=>
   freeze({id,nameKo,kind,slot,level,cooldown,duration,events:freeze(events),mult,cap,radius,move,moveFrom,moveTo,walk,speed,role,lockGroup,descKo});
 export const SKILLS = freeze([
-  skill('rift_cleave','균열참','greatsword',1,1,5,0.38,[0.21],0.75,ALL_TARGETS,1.5,1.6,0.08,0.2,0,0,'attack','','두 번 돌진: 각 돌진은 0.12초까지 0.8m, 0.5초 충전 시 1.6m · 놓을 때 이동 방향 또는 바라보는 방향으로 돌진하며 지나가는 길 1.5m 범위 안의 모든 적을 0.75배로 벤다 · 첫 돌진이 끝나고 1.2초 안에 다시 충전해 두 번째 돌진 · 재사용 대기시간은 두 번째 돌진이 끝나거나 기회가 사라지면 시작'),
+  skill('rift_cleave','균열참','greatsword',1,1,5,0.48,[0.33],0.75,ALL_TARGETS,1.9,2.6,0.08,0.32,0,0,'attack','','두 번 돌진: 각 돌진은 0.12초까지 1.3m, 0.5초 충전 시 2.6m · 놓을 때 이동 방향 또는 바라보는 방향으로 대검을 휘두르며 돌진해 지나가는 길 1.9m 범위 안의 모든 적을 0.75배로 벤다 · 첫 돌진이 끝나고 1.2초 안에 다시 누르면 누른 때부터 1.75초 안에 조준 후 놓아 두 번째 돌진 · 재사용 대기시간은 두 번째 돌진이 끝나거나 기회가 사라지면 시작'),
   skill('star_fall','낙성격','greatsword',2,3,10,0.78,[0.52],2.2,ALL_TARGETS,2.9,4,0.18,0.52,0,0,'attack','','0.12초까지 2m, 0.5초 충전 시 4m · 놓을 때 이동 방향 또는 바라보는 방향으로 도약 후 착지 지점 반경 2.9m 범위 안의 모든 적을 내려친다'),
   skill('whirl_cut','회류참','greatsword',3,5,12,1.2,[0.25,0.6,0.95],0.8,ALL_TARGETS,2.75,0,0,0,0.65,0,'attack','','65% 속도로 움직이며 반경 2.75m를 세 번 베어 매번 범위 안의 모든 적을 타격'),
   skill('break_shot','이탈사격','gun',1,1,8,0.48,[0.25,0.35],0.65,2,0,-2.2,0.05,0.22,0,30,'attack','gun_move','바라보는 반대쪽으로 2.2m 물러나며 앞으로 탄 2발 (각 2명 관통)'),
@@ -1254,6 +1254,8 @@ export function saveEnhancement(doc,base,quote,roll){
 // 0.1.40: VERSION = the 0.1.40 native (growth PvP renderer; manifest unchanged except game.version).
 // 0.1.41: VERSION = the 0.1.41 native (PvE BASE 균열참 two-dash chain: SKILLS rift row mult .75 / move 1.6 / text, equal to the
 // manifest and GfSkills; growth PvP on the v2 cohort). No save field, record version or schema changed.
+// 0.1.42: VERSION = the 0.1.42 native (approved 균열참: move 2.6 / radius 1.9 / duration .48 / event .33 / travel .08..32,
+// press-reserved second dash; growth PvP on the v3 cohort). No save field, record version or schema changed.
 export const UI_RELEASE='0.1.39';
 export const LOCK_WRITES036=true;
 export const BULK_SOURCES=freeze(['bag','storage']);

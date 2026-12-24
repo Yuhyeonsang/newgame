@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ko">
-  <head><base href="./unity-0.1.41-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
+  <head><base href="./unity-0.1.42-goblin/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>고블린 숲 · 0.1.41-goblin</title>
+    <title>고블린 숲 · 0.1.42-goblin</title>
     <link rel="shortcut icon" href="TemplateData/favicon.ico">
     <link rel="stylesheet" href="TemplateData/style.css">
   <style>body{margin:0;background:#10131d}#unity-container,#unity-canvas{width:100%!important;height:100%!important}#unity-footer{display:none}</style></head>
@@ -61,7 +61,7 @@
         streamingAssetsUrl: "StreamingAssets",
         companyName: "LocalPlaytest",
         productName: "NightRiftPlaytest",
-        productVersion: "0.1.41-goblin",
+        productVersion: "0.1.42-goblin",
         showBanner: unityShowBanner,
         // errorHandler: function(err, url, line) {
         //    alert("error " + err + " occurred at line " + line);
@@ -112,7 +112,7 @@
       document.querySelector("#unity-loading-bar").style.display = "block";
 
       var script = document.createElement("script");
-      script.src = loaderUrl; script.onerror = () => document.body.innerHTML="<p style=color:white>0.1.41-goblin 사냥 파일을 불러오지 못했습니다.</p>";
+      script.src = loaderUrl; script.onerror = () => document.body.innerHTML="<p style=color:white>0.1.42-goblin 사냥 파일을 불러오지 못했습니다.</p>";
       script.onload = () => {
         createUnityInstance(canvas, config, (progress) => {
           document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
@@ -239,15 +239,15 @@
         if (!config) return pvpFail("성장 대전 설정을 확인할 수 없습니다. 로비로 돌아가 다시 시도하세요.");
         var claim = function () { return parent.RiftGrowthTicket(PVP_BRIDGE, window); };
         if (!pvpFocused()) return pvpFail("대전 화면을 활성화하지 못했습니다. 로비로 돌아가 다시 시도하세요.");
-        try { await import(new URL("../pvp-growth/transport.mjs?v=cache059-rift041", document.baseURI).href); }
+        try { await import(new URL("../pvp-growth/transport.mjs?v=cache060-rift042", document.baseURI).href); }
         catch (e) { return pvpFail("성장 대전 파일을 불러오지 못했습니다. 로비로 돌아가 다시 시도하세요."); }
         var ok = false;
         try { ok = window.NightRiftGrowth && window.NightRiftGrowth.prepare(config, claim) === true; } catch (e) { ok = false; }
         if (!ok) return pvpFail("성장 대전을 준비하지 못했습니다. 로비로 돌아가 다시 시도하세요.");
-        // 0.1.41: the boot is version 2 (night-rift-growth-v2); a stale 0.1.40 native build refuses it (fail closed, refresh).
+        // 0.1.42: the boot is version 3 (night-rift-growth-v3); a stale 0.1.40 / 0.1.41 native build refuses it (fail closed, refresh).
         // C2 old-cache guard: a 0.1.40+ build reads ForestGrowthBootstrap first and never calls this. A stale pre-0.1.40 build
         // (no growth ABI) would ask the practice bridge; answering a non-kit string makes it stop closed instead of starting PvE.
-        window.ForestPvpBootstrap = function () { return "growth-requires-0.1.41"; };
+        window.ForestPvpBootstrap = function () { return "growth-requires-0.1.42"; };
         startUnity();
       }
       if (modes.length === 0) startUnity();

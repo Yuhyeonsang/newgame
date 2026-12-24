@@ -1,14 +1,14 @@
 // Night Rift growth PvP — Stage C1 Unity bridge for the growth mode (separate from ../pvp-unity/transport.mjs, which is unchanged).
 // C2 native contract (not consumed by the current native build; hunt.html keeps growth disabled until C2):
 //   NightRiftGrowth.prepare(config, claim) -> boolean   config {op[, code], expected}, claim() -> Promise<{ticket, expiresAt}|null>
-//   ForestGrowthBootstrap() -> '{"version":2,"mode":"growth","kind",..}' once prepared ('{}' otherwise; never '' = PvE).
-//   0.1.41: version 2 = the night-rift-growth-v2 snapshot contract (vis.chain); a native build expecting another version
+//   ForestGrowthBootstrap() -> '{"version":3,"mode":"growth","kind",..}' once prepared ('{}' otherwise; never '' = PvE).
+//   0.1.42: version 3 = the night-rift-growth-v3 snapshot contract (vis.chain hold, vis.effect.n); a native build expecting another version
 //   refuses the boot (refresh-required) instead of rendering a mismatched contract.
 //   ForestGrowthPoll()      -> latest sanitized snapshot JSON (protocol.toSnapshot / localSnapshot) or ''
 //   ForestGrowthInput(raw)  -> same edges as v4: {"x","y","edge":"move"|"press"|"release"|"cancel"[,"slot"]} (Unity y up)
 //   ForestGrowthLeave()
-import {growthArena} from './client.mjs?v=cache059-rift041';
-import {PAGES_ORIGIN, exactKeys, validExpected, validCode, localSnapshot, PX, FRAME_VERSION} from './protocol.mjs?v=cache059-rift041';
+import {growthArena} from './client.mjs?v=cache060-rift042';
+import {PAGES_ORIGIN, exactKeys, validExpected, validCode, localSnapshot, PX, FRAME_VERSION} from './protocol.mjs?v=cache060-rift042';
 
 let prepared = null, session = null, bootstrap = '', latest = '';
 const sentinel = '{}';

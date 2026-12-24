@@ -3,7 +3,7 @@
 // one transient HTTPS POST /growth/v3/ticket {op, characterId, expectedRevision[, code]} -> identity unchanged again -> grant.
 // The bearer token lives only in this call's locals; the ticket is returned once to the caller's closure. Nothing is logged,
 // stored, or put in a URL. Never falls back to stale data: any mismatch is a Korean error and a fresh retry.
-import {GROWTH_ENABLED, TICKET_URL, ticketBody, parseTicketReply, validExpected, validCode, messageFor} from './protocol.mjs?v=cache060-rift042';
+import {GROWTH_ENABLED, TICKET_URL, ticketBody, parseTicketReply, validExpected, validCode, messageFor} from './protocol.mjs?v=cache061-motion043';
 
 export const TICKET_TIMEOUT_MS = 15000;
 export const EXPIRY_MARGIN_MS = 10000;          // a grant is treated as expired 10 s early (clock skew + Unity boot)

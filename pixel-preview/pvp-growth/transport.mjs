@@ -7,8 +7,8 @@
 //   ForestGrowthPoll()      -> latest sanitized snapshot JSON (protocol.toSnapshot / localSnapshot) or ''
 //   ForestGrowthInput(raw)  -> same edges as v4: {"x","y","edge":"move"|"press"|"release"|"cancel"[,"slot"]} (Unity y up)
 //   ForestGrowthLeave()
-import {growthArena} from './client.mjs?v=cache060-rift042';
-import {PAGES_ORIGIN, exactKeys, validExpected, validCode, localSnapshot, PX, FRAME_VERSION} from './protocol.mjs?v=cache060-rift042';
+import {growthArena} from './client.mjs?v=cache061-motion043';
+import {PAGES_ORIGIN, exactKeys, validExpected, validCode, localSnapshot, PX, FRAME_VERSION} from './protocol.mjs?v=cache061-motion043';
 
 let prepared = null, session = null, bootstrap = '', latest = '';
 const sentinel = '{}';

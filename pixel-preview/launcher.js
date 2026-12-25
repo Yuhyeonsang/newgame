@@ -1,11 +1,11 @@
-import {connect} from './auth.js?v=cache067-ranking067';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache067-ranking067';
-import * as FX from './forest.js?v=cache067-ranking067';
-import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache067-ranking067';
-import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache067-ranking067';
+import {connect} from './auth.js?v=cache068-response068';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache068-response068';
+import * as FX from './forest.js?v=cache068-response068';
+import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache068-response068';
+import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache068-response068';
 import {createR1Lobby} from './pvp-growth-r1/lobby.mjs?v=r1-048';
 import {createR2Lobby,createResumer} from './pvp-growth-r2/lobby.mjs?v=r2-055';
-import {growthMode,rankedTicketFetch,createRankBoard} from './pvp-ranking.mjs?v=rank067';
+import {growthMode,rankedTicketFetch,createRankBoard} from './pvp-ranking.mjs?v=rank068';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -971,8 +971,9 @@ function render(next=page){
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
       // 0.1.37: ordinary hunt (unchanged) or the optional deep challenge; recommendation only, never a level gate.
-      // 0.1.46 candidate: the deep bosses come by kills in this run (no timer); the ordinary hunt stays a free hunt.
-      html='<h2>고블린 숲</h2>'+button('start','일반 사냥 시작 · 보스 없음',true)+
+      // 0.1.46 candidate: the deep bosses come by kills in this run (no timer).
+      // 0.1.68: the ordinary hunt advances in stages by this run's kills (count / HP rule lives in Unity GfHuntStage only).
+      html='<h2>고블린 숲</h2>'+button('start','일반 사냥 · 단계 진행  ›<small>처치 수로 다음 단계</small>',true)+
         button('startDeep','고블린 숲 심층 도전 (보스전)  ›<small>권장 Lv.'+DEEP.recommendLevel+(c.level<DEEP.recommendLevel?' · 현재 Lv.'+c.level+' (입장 가능)':'')+
           ' · 이번 도전 '+DEEP.captainKills.toLocaleString('en-US')+'마리 처치 시 고블린 대장 · 누적 '+DEEP.kingKills.toLocaleString('en-US')+
           '마리 + 대장 처치 시 고블린 왕 · 보상은 일반 고블린과 같음 · 기록 저장 없음</small>')+
@@ -1238,7 +1239,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache067-ranking067';
+const BUILD_KEY='cache068-response068';
 function enter(mode='ordinary'){
   const m=huntMode(mode);
   if(!m)return;

@@ -3,6 +3,9 @@
 .pvp-rank .pr-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .pvp-rank h3{margin:0;font-size:16px;color:#ffe3a6}
 .pvp-rank #rankRefresh{width:auto;min-height:36px;padding:4px 12px;font-size:13px}
+.pvp-rank .pr-policy{margin:0 0 6px;font-size:12px;line-height:1.4;color:#becce1;min-width:0;overflow-wrap:anywhere}
+.pvp-rank .pr-policy summary{cursor:pointer;min-height:24px;line-height:24px;color:#eac687}
+.pvp-rank .pr-policy p{margin:2px 0 0;word-break:keep-all;overflow-wrap:anywhere}
 .pvp-rank .pr-msg{margin:4px 0;font-size:13px;color:#becce1}
 /* Fixed-height body in every state: the async loading→rows swap must never change the card's outer height. */
 .pvp-rank .pr-body{display:flex;flex-direction:column;height:132px;overflow:hidden}

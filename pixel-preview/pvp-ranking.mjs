@@ -86,6 +86,15 @@ export const winRateText = r => {
   return typeof w === 'number' && Number.isFinite(w) ? (Math.round(Math.min(100, Math.max(0, w)) * 10) / 10) + '%' : '-';
 };
 
+/** Display-only copy of the server's score rule (the server alone computes points; nothing here affects scoring). */
+export const RANK_POLICY = Object.freeze({win: 16, loss: 12, draw: 0, repeatWin: 12, repeatAfter: 3});
+// Static, state-independent markup placed between the header and the fixed-height body: identical in every load state,
+// so it never shifts on the async swap. Collapsed by default; only a user tap expands it.
+const POLICY_HTML = '<details class="pr-policy"><summary>점수 규칙</summary><p>일반전 승리 +' + RANK_POLICY.win +
+  ' · 패배 −' + RANK_POLICY.loss + ' · 무승부 ' + RANK_POLICY.draw + '. 같은 상대 계정과 한국시간(KST) 하루 정상 승패 ' +
+  RANK_POLICY.repeatAfter + '판 이후부터 승리 +' + RANK_POLICY.repeatWin + '. 기권 승리 +' + RANK_POLICY.repeatWin +
+  ', 기권·무승부는 횟수에서 제외. 점수는 0 아래로 내려가지 않습니다.</p></details>';
+
 /** state = {status:'idle'|'loading'|'ready'|'error', rows}. Bounded to RANK_LIMITS.maxRows rows. */
 export function rankingHtml(state) {
   const st = state?.status, rows = Array.isArray(state?.rows) ? state.rows.slice(0, RANK_LIMITS.maxRows) : [];
@@ -108,7 +117,7 @@ export function rankingHtml(state) {
   // .pr-body has a fixed CSS height in every state (loading/empty/error/populated) so the async swap never moves
   // content below the card (e.g. the quick-match button) under a finger; the table scrolls inside it.
   return '<section class="pvp-rank" aria-labelledby="prTitle"><div class="pr-head"><h3 id="prTitle">PvP 랭킹</h3>' +
-    '<button id="rankRefresh" type="button"' + (busy ? ' disabled' : '') + '>새로고침</button></div>' +
+    '<button id="rankRefresh" type="button"' + (busy ? ' disabled' : '') + '>새로고침</button></div>' + POLICY_HTML +
     '<div class="pr-body">' + note + body + '</div></section>';
 }
 

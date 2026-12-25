@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
-  <head><base href="./unity-0.1.43-goblin-combined062/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
+  <head><base href="./unity-0.1.43-goblin-ticksync064/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <title>고블린 숲 · 0.1.43-goblin</title>
@@ -247,7 +247,7 @@
         var r2 = !!cohort && cohort.cohort === "r2";
         var resume = function (cap) { return parent.RiftGrowthResume(PVP_BRIDGE, window, cap); };
         if (!pvpFocused()) return pvpFail("대전 화면을 활성화하지 못했습니다. 로비로 돌아가 다시 시도하세요.");
-        try { await import(new URL(r2 ? "../pvp-growth-r2/transport.mjs?v=r2-055" : r1 ? "../pvp-growth-r1/transport.mjs?v=r1-048" : "../pvp-growth/transport.mjs?v=cache063-combined062", document.baseURI).href); }
+        try { await import(new URL(r2 ? "../pvp-growth-r2/transport.mjs?v=r2-055" : r1 ? "../pvp-growth-r1/transport.mjs?v=r1-048" : "../pvp-growth/transport.mjs?v=cache065-ticksync064", document.baseURI).href); }
         catch (e) { return pvpFail("성장 대전 파일을 불러오지 못했습니다. 로비로 돌아가 다시 시도하세요."); }
         var ok = false;
         try { ok = window.NightRiftGrowth && (r2 ? window.NightRiftGrowth.prepare(config, claim, {diag: cohort.diag === true}, resume) : r1 ? window.NightRiftGrowth.prepare(config, claim, {diag: cohort.diag === true}) : window.NightRiftGrowth.prepare(config, claim)) === true; } catch (e) { ok = false; }

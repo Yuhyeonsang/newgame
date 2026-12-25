@@ -1,8 +1,8 @@
-import {connect} from './auth.js?v=cache063-combined062';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache063-combined062';
-import * as FX from './forest.js?v=cache063-combined062';
-import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache063-combined062';
-import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache063-combined062';
+import {connect} from './auth.js?v=cache065-ticksync064';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache065-ticksync064';
+import * as FX from './forest.js?v=cache065-ticksync064';
+import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache065-ticksync064';
+import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache065-ticksync064';
 import {createR1Lobby} from './pvp-growth-r1/lobby.mjs?v=r1-048';
 import {r1OptIn} from './pvp-growth-r1/protocol.mjs?v=r1-048';
 import {createR2Lobby,createResumer} from './pvp-growth-r2/lobby.mjs?v=r2-055';
@@ -31,7 +31,7 @@ const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.43-goblin-combined062/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.43-goblin-ticksync064/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -1227,7 +1227,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache063-combined062';
+const BUILD_KEY='cache065-ticksync064';
 function enter(mode='ordinary'){
   const m=huntMode(mode);
   if(!m)return;

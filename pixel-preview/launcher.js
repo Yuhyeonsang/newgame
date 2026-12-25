@@ -1,12 +1,11 @@
-import {connect} from './auth.js?v=cache065-ticksync064';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache065-ticksync064';
-import * as FX from './forest.js?v=cache065-ticksync064';
-import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache065-ticksync064';
-import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache065-ticksync064';
+import {connect} from './auth.js?v=cache067-ranking067';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache067-ranking067';
+import * as FX from './forest.js?v=cache067-ranking067';
+import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache067-ranking067';
+import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache067-ranking067';
 import {createR1Lobby} from './pvp-growth-r1/lobby.mjs?v=r1-048';
-import {r1OptIn} from './pvp-growth-r1/protocol.mjs?v=r1-048';
 import {createR2Lobby,createResumer} from './pvp-growth-r2/lobby.mjs?v=r2-055';
-import {r2OptIn} from './pvp-growth-r2/protocol.mjs?v=r2-055';
+import {growthMode,rankedTicketFetch,createRankBoard} from './pvp-ranking.mjs?v=rank067';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -18,11 +17,22 @@ let auth, session, frame, frameMode=null, pvpConfig=null, page='login', job='gre
 let growth=null, growthNotice='', growthLast=null, growthFailed=false;
 // 0.1.48 r1 (owner-input replay) explicit test opt-in: only index.html?growth=r1 (optional &diag=1). Default = the unchanged v3 lobby.
 // r1 uses the SAME lobby/ticket flow (Firebase token, flush + exact re-read) re-targeted to /growth/r1/ticket; never both.
-const GROWTH_R1=r1OptIn(location.search);
-// 0.1.55 CANDIDATE r2 (rejoin grace) explicit test opt-in: only index.html?growth=r2 (optional &diag=1), same base URL. r1OptIn and
-// r2OptIn each require exactly one growth= value, so at most one of them is ever on; without either the v3 lobby is unchanged.
-const GROWTH_R2=r2OptIn(location.search);
-const growthLobby=GROWTH_R2.r2?createR2Lobby({fetch:(u,i)=>fetch(u,i)}):GROWTH_R1.r1?createR1Lobby({fetch:(u,i)=>fetch(u,i)}):createGrowthLobby({fetch:(u,i)=>fetch(u,i)});
+// 0.1.67: no growth= query = r2 with RANKED quick (ranked-ticket); create / join / resume = the unchanged r2 ticket.
+// Explicit ?growth=r1 / ?growth=v3 (any other growth=) = old compatibility lobbies, unranked (pvp-ranking.mjs growthMode).
+const GROWTH_MODE=growthMode(location.search);
+const GROWTH_R1=Object.freeze({r1:GROWTH_MODE.cohort==='r1',diag:GROWTH_MODE.diag});
+const GROWTH_R2=Object.freeze({r2:GROWTH_MODE.cohort==='r2',diag:GROWTH_MODE.diag});
+const growthLobby=GROWTH_R2.r2?createR2Lobby({fetch:rankedTicketFetch((u,i)=>fetch(u,i))}):GROWTH_R1.r1?createR1Lobby({fetch:(u,i)=>fetch(u,i)}):createGrowthLobby({fetch:(u,i)=>fetch(u,i)});
+// Public leaderboard (no credentials); fetched on social entry, after a growth match and by the manual refresh button.
+// Rank updates patch ONLY the .pvp-rank section (never a full social render: that would wipe room-code input etc.).
+function patchRank(){
+  if(page!=='social'||frame||!active(session))return;
+  const el=document.querySelector('.pvp-rank');if(!el)return;
+  const hadFocus=el.contains(document.activeElement);
+  el.outerHTML=rankBoard.html();
+  if(hadFocus){const b=document.getElementById('rankRefresh');if(b&&!b.disabled)b.focus()}
+}
+const rankBoard=createRankBoard({fetch:(u,i)=>fetch(u,i),onChange:patchRank});
 const growthResumer=GROWTH_R2.r2?createResumer({fetch:(u,i)=>fetch(u,i)}):null;
 const growthCohort=()=>GROWTH_R2.r2?'r2':GROWTH_R1.r1?'r1':'v3';
 const selected=s=>s?.roster?.characters.find(c=>c.characterId===s.roster.selectedId);
@@ -896,6 +906,7 @@ function render(next=page){
   if(next==='info'&&page!==next){inStorage=false;invFilter='all';focusItem=null;selling=null;detailOpen=false;detailKey=null;enhPending=null;enhShop=false;enhMsg='';enhConflict=false}
   if(next==='shop'&&page!==next){enhPending=null;enhMsg='';enhConflict=false;bulkPending=null;bulkMsg='';bulkConflict=false}
   if(next!==page)drawerOpen=false;
+  if(next==='social'&&page!==next&&!frame)rankBoard.load();
   page=next;
   document.querySelector('main').setAttribute('data-page',page);
   const s=session,c=selected(s),list=s?.roster?.characters;
@@ -935,22 +946,22 @@ function render(next=page){
       const gm=socialModel({signedIn:!!session?.uid}), open=gm.growth==='open', off=open?'':' disabled';
       const growthHtml=gm.growth==='hidden'?'':
         `<strong>성장 대전 · 실제 레벨·장비 능력치<br>서버가 저장된 캐릭터를 확인한 뒤 참가합니다</strong>
-        <div>선택한 캐릭터의 저장된 레벨·장비·강화·PvP 스킬 배치로 참가합니다. 보상·랭크 변화는 없습니다.</div>
+        <div>선택한 캐릭터의 저장된 레벨·장비·강화·PvP 스킬 배치로 참가합니다. ${GROWTH_MODE.ranked?'빠른 대전은 랭크전 · 승패에 따라 점수·티어가 바뀝니다. 방 만들기·참가는 일반 대전 (랭크 변화 없음).':'호환 모드 · 랭크 미반영 · 보상·랭크 변화는 없습니다.'}</div>
         ${gm.note?'<div role="note">'+esc(gm.note)+'</div>':''}
         ${GROWTH_R1.r1?'<div role="note">테스트 모드 · 새 이동 동기화(r1) 서버로 참가합니다</div>':''}
-        ${GROWTH_R2.r2?'<div role="note">테스트 모드 · 재연결(r2) 서버로 참가합니다 · 화면이 꺼지거나 앱을 전환해도 10초 안에 돌아오면 같은 대전이 이어집니다 (그동안 무적 아님)</div>':''}
+        ${GROWTH_R2.r2?'<div role="note">화면이 꺼지거나 앱을 전환해도 10초 안에 돌아오면 같은 대전이 이어집니다 (그동안 무적 아님)</div>':''}
         ${growthLobby.pending?'<div role="status">성장 대전 입장 확인 중…</div><button id="growthCancel">입장 취소</button>':
-          `<button id="growthQuick" class="primary"${off}>성장 빠른 대전</button><button id="growthCreate"${off}>성장 방 만들기</button>
+          `<button id="growthQuick" class="primary"${off}>${GROWTH_MODE.ranked?'랭크 빠른 대전':'성장 빠른 대전 (랭크 미반영)'}</button><button id="growthCreate"${off}>성장 방 만들기</button>
         <label for="growthCode">성장 대전 방 코드 · 영문 대문자·숫자 8자 (I·O·0·1 제외)</label>
         <input id="growthCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD2345"${off}>
         <button id="growthJoin"${off}>성장 방 참가</button>`}
         ${growthNotice?'<div role="alert">'+esc(growthNotice)+'</div>':''}
         ${open&&growthFailed&&growthLast&&!growthLobby.pending?'<button id="growthRetry">다시 시도</button>':''}
         <h3>1대1 연습 (선택)</h3>`;
-      html=`<h2>소셜</h2>`+growthHtml+(gm.note&&gm.growth==='hidden'?'<div role="note">'+esc(gm.note)+'</div>':'')+`
+      html=`<h2>소셜</h2>`+rankBoard.html()+growthHtml+(gm.note&&gm.growth==='hidden'?'<div role="note">'+esc(gm.note)+'</div>':'')+`
         <strong>1대1 연습 · 일반 능력치<br>저장한 PvP 연습 스킬 배치로 참가합니다</strong>
         <div>현재 무기와 옷차림으로 참가합니다. 능력치는 모두 같은 일반 능력치입니다.</div>
-        <div>랭크·경험치·장비·금화 등 PvE 보상 없음 · 사냥 기록에 저장되지 않습니다.<br>무료 소규모 테스트로 참여 인원이 제한될 수 있습니다.</div>
+        <div>랭크 미반영 · 경험치·장비·금화 등 PvE 보상 없음 · 사냥 기록에 저장되지 않습니다.<br>무료 소규모 테스트로 참여 인원이 제한될 수 있습니다.</div>
         ${button('pvpQuick','빠른 대전',gm.growth!=='open')}${button('pvpCreate','방 만들기')}
         <label for="pvpCode">친구 방 코드 · 영문 대문자·숫자 8자 (I·O·0·1 제외)</label>
         <input id="pvpCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD2345">
@@ -1227,7 +1238,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache065-ticksync064';
+const BUILD_KEY='cache067-ranking067';
 function enter(mode='ordinary'){
   const m=huntMode(mode);
   if(!m)return;
@@ -1280,7 +1291,7 @@ async function home(){
   if(frameMode==='growth'){
     // Leaving growth never writes the gameplay save.
     leaveGrowth(frame);
-    detach();render('social');
+    detach();rankBoard.load({force:true});render('social');
     if(history.state?.hunt)history.replaceState({forestMenu:true},'');
     else if(!history.state?.forestMenu)history.pushState({forestMenu:true},'');
     return;
@@ -1489,6 +1500,7 @@ $('panel').onclick=async e=>{
     }finally{target.disabled=false}
     return;
   }
+  if(id==='rankRefresh'&&page==='social'){rankBoard.load();patchRank();return}
   const growthOp={growthQuick:'quick',growthCreate:'create',growthJoin:'join'}[id];
   if((growthOp||id==='growthRetry')&&page==='social'){
     const req=growthOp?{op:growthOp,code:growthOp==='join'?$('growthCode')?.value:undefined}:growthLast;

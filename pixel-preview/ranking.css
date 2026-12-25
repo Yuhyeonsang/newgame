@@ -1,0 +1,36 @@
+/* Night Rift 0.1.67 PvP leaderboard (social page top). Scoped to .pvp-rank; nothing else is styled here. */
+.pvp-rank{margin:0 0 12px;padding:8px;border:1px solid #465674;border-radius:10px;background:#111a2e}
+.pvp-rank .pr-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.pvp-rank h3{margin:0;font-size:16px;color:#ffe3a6}
+.pvp-rank #rankRefresh{width:auto;min-height:36px;padding:4px 12px;font-size:13px}
+.pvp-rank .pr-msg{margin:4px 0;font-size:13px;color:#becce1}
+/* Fixed-height body in every state: the async loading→rows swap must never change the card's outer height. */
+.pvp-rank .pr-body{display:flex;flex-direction:column;height:132px;overflow:hidden}
+.pvp-rank .pr-note{flex:none;margin:0 0 4px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvp-rank .pr-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:6px}
+.pvp-rank .pr-scroll:focus-visible{outline:2px solid #ffcd70}
+.pvp-rank .pr-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.3;font-variant-numeric:tabular-nums}
+.pvp-rank th,.pvp-rank td{padding:5px 3px;text-align:center;white-space:nowrap;border-bottom:1px solid #2a3756}
+.pvp-rank th{position:sticky;top:0;z-index:1;background:#1d2943;color:#eac687;font-weight:700}
+.pvp-rank tbody tr:nth-child(-n+3) td:first-child{color:#ffd36b;font-weight:700}
+.pvp-rank td.pr-nick{max-width:7.5em;overflow:hidden;text-overflow:ellipsis;text-align:left;color:#fff4db}
+.pvp-rank .pr-tier{display:inline-block;padding:1px 5px;border-radius:5px;font-size:11px;font-weight:700;color:#111}
+.pr-t-unranked,.pr-t-other{background:#8d97ab}
+.pr-t-bronze{background:#d39a66}
+.pr-t-silver{background:#c9d2dd}
+.pr-t-gold{background:#f2c94c}
+.pr-t-platinum{background:#5fd3c4}
+.pr-t-diamond{background:#82b6ff}
+.pr-t-master{background:#c79bff}
+.pr-t-grandmaster{background:#ff8a8a}
+.pr-t-challenger{background:linear-gradient(90deg,#ffe082,#ff9ef0)}
+@media (max-width:360px){
+  .pvp-rank{padding:6px}
+  .pvp-rank th,.pvp-rank td{padding:4px 2px}
+  .pvp-rank td.pr-nick{max-width:5.5em}
+}
+@media (min-width:700px){
+  .pvp-rank .pr-body{height:150px}
+  .pvp-rank .pr-table{font-size:13px}
+  .pvp-rank td.pr-nick{max-width:12em}
+}

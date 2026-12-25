@@ -1,10 +1,12 @@
-import {connect} from './auth.js?v=cache062-replay051';
-import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache062-replay051';
-import * as FX from './forest.js?v=cache062-replay051';
-import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache062-replay051';
-import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache062-replay051';
+import {connect} from './auth.js?v=cache063-combined062';
+import {snapshot,echoedProfile,savePresets,transfer,equip,sell,profile,decode,merge,items,SLOTS,RARITY,LOOT,LOOT_V2,baseOf,slotOf,info,nameOf,gradeName,rolledOptions,saleValue,V3_DROP,V3_LABELS,isInstance,statsOf,loadout,bridgeAccepts,saleCapped,resolveCatalog,jobs,validNewName,nameTaken,nextXp,BAG_LIMIT,STORAGE_LIMIT,BRIDGE,SKILLS,SKILL_KEYS,RIPOSTE,MOBILITY_LOCK,skillsFor,skillCooldown,pvpRequest,validRoomCode,validPvpConfig,saveNodes,nodesLaunch,nodeEntry,nodeWeapon,ENHANCE,enhanceView,enhanceLaunch,enhanceSlot,rankSlot,rankOf,weaponBonus,weaponPctOf,defenseOverflowBps,ENHANCE_RELEASE,ENHANCE_ACTIONS,ENH_SHOP,enhanceQuote,enhanceCost,saveEnhancement,ENH_RISK,riskKind,riskCost,riskOutcome,riskRoll,ringBonus,jewelHpOf,jewelDefOf,VERSION,STARTER,UI_RELEASE,LOCK_WRITES036,BULK_SOURCES,BULK_GRADES,bulkQuote,saveBulkSale,lockQuote,saveLock,unequip,unequipMode,HUNT_MODES,DEEP,huntMode,layoutKeys,INV_FILTERS,filterItems,loadoutDeltas,skillAllowed,placeSkill} from './forest.js?v=cache063-combined062';
+import * as FX from './forest.js?v=cache063-combined062';
+import {createGrowthLobby,socialModel} from './pvp-growth/lobby.mjs?v=cache063-combined062';
+import {expectedGrowth,messageFor} from './pvp-growth/protocol.mjs?v=cache063-combined062';
 import {createR1Lobby} from './pvp-growth-r1/lobby.mjs?v=r1-048';
 import {r1OptIn} from './pvp-growth-r1/protocol.mjs?v=r1-048';
+import {createR2Lobby,createResumer} from './pvp-growth-r2/lobby.mjs?v=r2-055';
+import {r2OptIn} from './pvp-growth-r2/protocol.mjs?v=r2-055';
 import {NODES,CAPS,BUDGET_MAX,POINTS_PER_LEVELS,budgetForLevel,parseCanonical,serializeCanonical,computeModifiers,resolve as resolveNodes} from './nodes.mjs?v=nodes025';
 
 const $=id=>document.getElementById(id);
@@ -17,14 +19,19 @@ let growth=null, growthNotice='', growthLast=null, growthFailed=false;
 // 0.1.48 r1 (owner-input replay) explicit test opt-in: only index.html?growth=r1 (optional &diag=1). Default = the unchanged v3 lobby.
 // r1 uses the SAME lobby/ticket flow (Firebase token, flush + exact re-read) re-targeted to /growth/r1/ticket; never both.
 const GROWTH_R1=r1OptIn(location.search);
-const growthLobby=GROWTH_R1.r1?createR1Lobby({fetch:(u,i)=>fetch(u,i)}):createGrowthLobby({fetch:(u,i)=>fetch(u,i)});
+// 0.1.55 CANDIDATE r2 (rejoin grace) explicit test opt-in: only index.html?growth=r2 (optional &diag=1), same base URL. r1OptIn and
+// r2OptIn each require exactly one growth= value, so at most one of them is ever on; without either the v3 lobby is unchanged.
+const GROWTH_R2=r2OptIn(location.search);
+const growthLobby=GROWTH_R2.r2?createR2Lobby({fetch:(u,i)=>fetch(u,i)}):GROWTH_R1.r1?createR1Lobby({fetch:(u,i)=>fetch(u,i)}):createGrowthLobby({fetch:(u,i)=>fetch(u,i)});
+const growthResumer=GROWTH_R2.r2?createResumer({fetch:(u,i)=>fetch(u,i)}):null;
+const growthCohort=()=>GROWTH_R2.r2?'r2':GROWTH_R1.r1?'r1':'v3';
 const selected=s=>s?.roster?.characters.find(c=>c.characterId===s.roster.selectedId);
 const active=s=>s && s===session && (!s.uid || auth?.uid()===s.uid);
 const guestRead=()=>JSON.parse(localStorage.getItem(key)??'null');
 const button=(id,label,primary=false)=>`<button id="${id}" class="${primary?'primary':''}">${label}</button>`;
 
 let focusItem, catalog, inStorage=false, selling=null, nameCheck=null, creating=false;
-fetch('./unity-0.1.43-goblin-r1test/guide_manifest.json').then(r=>r.json()).then(data=>{
+fetch('./unity-0.1.43-goblin-combined062/guide_manifest.json').then(r=>r.json()).then(data=>{
   catalog=resolveCatalog(data)||undefined;
 }).catch(()=>{}).finally(()=>{if(page==='info'||page==='forest')render()});
 
@@ -931,6 +938,7 @@ function render(next=page){
         <div>선택한 캐릭터의 저장된 레벨·장비·강화·PvP 스킬 배치로 참가합니다. 보상·랭크 변화는 없습니다.</div>
         ${gm.note?'<div role="note">'+esc(gm.note)+'</div>':''}
         ${GROWTH_R1.r1?'<div role="note">테스트 모드 · 새 이동 동기화(r1) 서버로 참가합니다</div>':''}
+        ${GROWTH_R2.r2?'<div role="note">테스트 모드 · 재연결(r2) 서버로 참가합니다 · 화면이 꺼지거나 앱을 전환해도 10초 안에 돌아오면 같은 대전이 이어집니다 (그동안 무적 아님)</div>':''}
         ${growthLobby.pending?'<div role="status">성장 대전 입장 확인 중…</div><button id="growthCancel">입장 취소</button>':
           `<button id="growthQuick" class="primary"${off}>성장 빠른 대전</button><button id="growthCreate"${off}>성장 방 만들기</button>
         <label for="growthCode">성장 대전 방 코드 · 영문 대문자·숫자 8자 (I·O·0·1 제외)</label>
@@ -952,9 +960,11 @@ function render(next=page){
     case 'maps':html='<h2>사냥터 선택</h2>'+button('forest','고블린 숲  ›<small>1인 · 획득 장비 보기</small>')+back;break;
     case 'forest':
       // 0.1.37: ordinary hunt (unchanged) or the optional deep challenge; recommendation only, never a level gate.
-      html='<h2>고블린 숲</h2>'+button('start','사냥 시작',true)+
-        button('startDeep','고블린 숲 심층 도전  ›<small>권장 Lv.'+DEEP.recommendLevel+(c.level<DEEP.recommendLevel?' · 현재 Lv.'+c.level+' (입장 가능)':'')+
-          ' · '+DEEP.captainAt/60+'분 고블린 대장 · 대장 처치 후 '+DEEP.kingAt/60+'분부터 고블린 왕 · 처치 보상은 일반 고블린과 같음 · 기록 저장 없음</small>')+
+      // 0.1.46 candidate: the deep bosses come by kills in this run (no timer); the ordinary hunt stays a free hunt.
+      html='<h2>고블린 숲</h2>'+button('start','일반 사냥 시작 · 보스 없음',true)+
+        button('startDeep','고블린 숲 심층 도전 (보스전)  ›<small>권장 Lv.'+DEEP.recommendLevel+(c.level<DEEP.recommendLevel?' · 현재 Lv.'+c.level+' (입장 가능)':'')+
+          ' · 이번 도전 '+DEEP.captainKills.toLocaleString('en-US')+'마리 처치 시 고블린 대장 · 누적 '+DEEP.kingKills.toLocaleString('en-US')+
+          '마리 + 대장 처치 시 고블린 왕 · 보상은 일반 고블린과 같음 · 기록 저장 없음</small>')+
         '<div class="forest-drops" role="region" aria-label="획득 장비" tabindex="0">'+forestSkills(c)+forestDrops(c)+'</div>'+back;break;
   }
   const tab={skills:'home',nodes:'home',lobby:'home',info:'info',maps:'hunt',forest:'hunt',social:'social',shop:'shop'}[page];
@@ -1169,7 +1179,16 @@ function growthMatch(version,source){
 }
 window.RiftGrowthConfig=(version,source)=>growthMatch(version,source)?growth.config:null;
 // 0.1.48: which growth contract minted the attached frame's ticket ('v3' default, 'r1' only via the explicit opt-in lobby).
-window.RiftGrowthCohort=(version,source)=>growthMatch(version,source)?Object.freeze({cohort:growth.cohort,diag:growth.cohort==='r1'&&GROWTH_R1.diag}):null;
+window.RiftGrowthCohort=(version,source)=>growthMatch(version,source)?Object.freeze({cohort:growth.cohort,
+  diag:(growth.cohort==='r1'&&GROWTH_R1.diag)||(growth.cohort==='r2'&&GROWTH_R2.diag)}):null;
+// 0.1.55 CANDIDATE r2 resume: only the attached matching r2 frame, only while the lobby identity is still the one the match
+// was entered with (same signed-in user, character, revision; growthMatch). Fresh ID token through the existing auth.token
+// (no save read, no flush); the capability is passed through by value and never kept here.
+window.RiftGrowthResume=(version,source,cap)=>{
+  if(!growthResumer||!growthMatch(version,source)||growth.cohort!=='r2')return null;
+  const s=session;
+  return growthResumer({cap,token:()=>auth.token(s.uid)});
+};
 window.RiftGrowthTicket=(version,source)=>{
   if(!growthMatch(version,source)||!growth.grant)return null;
   const g=growth.grant;
@@ -1208,7 +1227,7 @@ function attach(mode,title,src){
   if(mode==='pvp')try{frame.focus()}catch{}
 }
 // Cache-bust key for the hunt frame only; BRIDGE (bridge/PvP protocol) and `mode` are unchanged.
-const BUILD_KEY='cache062-replay051';
+const BUILD_KEY='cache063-combined062';
 function enter(mode='ordinary'){
   const m=huntMode(mode);
   if(!m)return;
@@ -1228,7 +1247,7 @@ function enterPvp(config){
 // 0.1.40 growth frame: same Unity page, explicit growth mode; nothing of the save is handed over beyond the frozen config.
 function enterGrowth(r){
   frozen=undefined; nodesFrozen=null; enhanceFrozen=null; challengeFrozen=null; pvpConfig=null;
-  growth={config:r.config,grant:r.grant,characterId:r.characterId,revision:r.revision,cohort:GROWTH_R1.r1?'r1':'v3'};
+  growth={config:r.config,grant:r.grant,characterId:r.characterId,revision:r.revision,cohort:growthCohort()};
   attach('growth','성장 대전','./hunt.html?v='+BRIDGE+'&b='+BUILD_KEY+'&mode=growth');
 }
 async function startGrowth(s,req){

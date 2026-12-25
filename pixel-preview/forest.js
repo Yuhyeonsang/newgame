@@ -1589,8 +1589,10 @@ function envelope(doc,live,updated){
 // RiftForestChallenge bridge (bridge 032 load / save / nodes / enhance and every save field unchanged; never PvP). Native
 // (GfChallenge) reads it once at PvE init: '' (no bridge, pre-0.1.37 launcher) / 'ordinary' = the ordinary hunt, 'deep' =
 // the challenge, anything else rejects the load. No hard level gate (recommendation only). Numbers mirror GfChallenge.
+// 0.1.46 candidate: bosses come by run-local kills, never by time (ordinary / elite / veteran kills of this run only; no boss,
+// no king summon, never the lifetime profile kills): captain at captainKills, king at cumulative kingKills after the captain.
 export const HUNT_MODES=freeze(['ordinary','deep']);
-export const DEEP=freeze({mode:'deep',recommendLevel:10,captainAt:300,kingAt:600,captainHp:220,kingHp:420,captainPct:12,kingPct:18});
+export const DEEP=freeze({mode:'deep',recommendLevel:10,captainKills:1000,kingKills:2000,captainHp:220,kingHp:420,captainPct:12,kingPct:18});
 /** Exact launch mode string, or null for anything else (never a silent downgrade to ordinary). */
 export const huntMode=m=>typeof m==='string'&&HUNT_MODES.includes(m)?m:null;
 

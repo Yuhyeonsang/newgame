@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
-  <head><base href="./unity-0.1.43-goblin-r1test/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
+  <head><base href="./unity-0.1.43-goblin-combined062/"><meta name="theme-color" content="#10131d"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="../manifest.webmanifest?v=030-goblin"><link rel="apple-touch-icon" href="../art/app-icon.svg">
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <title>고블린 숲 · 0.1.43-goblin</title>
@@ -242,11 +242,15 @@
         var cohort = null;
         try { if (typeof parent.RiftGrowthCohort === "function") { var k = parent.RiftGrowthCohort(PVP_BRIDGE, window); cohort = k ? JSON.parse(JSON.stringify(k)) : null; } } catch (e) { cohort = null; }
         var r1 = !!cohort && cohort.cohort === "r1";
+        // 0.1.55 CANDIDATE: r2 (rejoin grace) only when the parent's ?growth=r2 lobby minted this ticket. The resume closure asks
+        // the parent for a resume ticket (fresh ID token there); the capability is passed by value, never stored here.
+        var r2 = !!cohort && cohort.cohort === "r2";
+        var resume = function (cap) { return parent.RiftGrowthResume(PVP_BRIDGE, window, cap); };
         if (!pvpFocused()) return pvpFail("대전 화면을 활성화하지 못했습니다. 로비로 돌아가 다시 시도하세요.");
-        try { await import(new URL(r1 ? "../pvp-growth-r1/transport.mjs?v=r1-048" : "../pvp-growth/transport.mjs?v=cache062-replay051", document.baseURI).href); }
+        try { await import(new URL(r2 ? "../pvp-growth-r2/transport.mjs?v=r2-055" : r1 ? "../pvp-growth-r1/transport.mjs?v=r1-048" : "../pvp-growth/transport.mjs?v=cache063-combined062", document.baseURI).href); }
         catch (e) { return pvpFail("성장 대전 파일을 불러오지 못했습니다. 로비로 돌아가 다시 시도하세요."); }
         var ok = false;
-        try { ok = window.NightRiftGrowth && (r1 ? window.NightRiftGrowth.prepare(config, claim, {diag: cohort.diag === true}) : window.NightRiftGrowth.prepare(config, claim)) === true; } catch (e) { ok = false; }
+        try { ok = window.NightRiftGrowth && (r2 ? window.NightRiftGrowth.prepare(config, claim, {diag: cohort.diag === true}, resume) : r1 ? window.NightRiftGrowth.prepare(config, claim, {diag: cohort.diag === true}) : window.NightRiftGrowth.prepare(config, claim)) === true; } catch (e) { ok = false; }
         if (!ok) return pvpFail("성장 대전을 준비하지 못했습니다. 로비로 돌아가 다시 시도하세요.");
         // 0.1.42: the boot is version 3 (night-rift-growth-v3); a stale 0.1.40 / 0.1.41 native build refuses it (fail closed, refresh).
         // C2 old-cache guard: a 0.1.40+ build reads ForestGrowthBootstrap first and never calls this. A stale pre-0.1.40 build
@@ -254,7 +258,18 @@
         window.ForestPvpBootstrap = function () { return "growth-requires-0.1.42"; };
         startUnity();
       }
-      if (modes.length === 0) startUnity();
+      // 0.1.55 CANDIDATE: PvE hunt screen lifecycle. Wake lock while this hunt frame is alive and visible (released by the UA on
+      // hide, re-requested on show, released on pagehide = the launcher removing the frame on a real exit to the lobby). The
+      // native build polls ForestHostPaused() and freezes the SAME live hunt while hidden / blurred (ForestLifecycle.cs).
+      // A missing module / API is inert: Unity starts exactly as before and the jslib answers 0.
+      function startHuntLifecycle() {
+        import(new URL("../lifecycle/screen.mjs?v=055", document.baseURI).href).then(function (m) {
+          var lc = m.createScreenLifecycle({});
+          window.ForestHostPaused = m.pausePoller(lc);
+          lc.setActive(true);
+        }).catch(function () {});
+      }
+      if (modes.length === 0) { startHuntLifecycle(); startUnity(); }
       else if (pvpMode) startPvp().catch(function () { pvpFail("1대1 연습을 시작하지 못했습니다. 로비로 돌아가 다시 시도하세요."); });
       else if (growthMode) startGrowth().catch(function () { pvpFail("성장 대전을 시작하지 못했습니다. 로비로 돌아가 다시 시도하세요."); });
       else pvpFail("알 수 없는 게임 모드입니다. 로비로 돌아가 다시 시도하세요.");
